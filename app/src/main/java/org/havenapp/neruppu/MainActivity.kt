@@ -20,6 +20,8 @@ package org.havenapp.neruppu
 import android.Manifest
 import android.content.*
 import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -50,6 +52,7 @@ import org.havenapp.neruppu.core.ui.theme.NeruppuOrange
 import org.havenapp.neruppu.core.ui.theme.NeruppuTheme
 import org.havenapp.neruppu.core.ui.theme.TextPrimary
 import org.havenapp.neruppu.core.ui.theme.TextSecondary
+import org.havenapp.neruppu.domain.model.SensorCapabilities
 import org.havenapp.neruppu.service.MonitoringService
 import org.havenapp.neruppu.ui.features.dashboard.DashboardScreen
 import org.havenapp.neruppu.ui.features.logs.LogsScreen
@@ -186,12 +189,13 @@ class MainActivity : ComponentActivity() {
 
         val context = LocalContext.current
         val prefs = context.getSharedPreferences("neruppu_prefs", MODE_PRIVATE)
+        val sensorCapabilities = remember(context) { detectSensorCapabilities(context) }
 
         var motionEnabled by remember { mutableStateOf(prefs.getBoolean("motion_enabled", true)) }
         var soundEnabled by remember { mutableStateOf(prefs.getBoolean("sound_enabled", true)) }
         var lightEnabled by remember { mutableStateOf(prefs.getBoolean("light_enabled", false)) }
-        var motionSensitivity by remember { mutableStateOf(prefs.getFloat("motion_sensitivity", 0.5f)) }
-        var soundThreshold by remember { mutableStateOf(prefs.getFloat("sound_threshold", 0.6f)) }
+        var cameraSensitivityPercent by remember { mutableIntStateOf(prefs.getInt("camera_sensitivity_percent", 50)) }
+        var microphoneSensitivityPercent by remember { mutableIntStateOf(prefs.getInt("microphone_sensitivity_percent", 50)) }
         var pushAlerts by remember { mutableStateOf(prefs.getBoolean("push_alerts", true)) }
         var savePhotos by remember { mutableStateOf(prefs.getBoolean("save_photos", true)) }
         var useFrontCamera by remember { mutableStateOf(prefs.getBoolean("use_front_camera", false)) }
@@ -256,6 +260,8 @@ class MainActivity : ComponentActivity() {
                             val lightLevel by service.lightLevel.collectAsState()
                             val sessionStartTime by service.sessionStartTime.collectAsState()
                             val lastGuardedTime by service.lastGuardedTime.collectAsState()
+                            val motionThresholdPercent by service.motionThresholdPercent.collectAsState()
+                            val audioThresholdRms by service.audioThresholdRms.collectAsState()
 
                             DashboardScreen(
                                 isMonitoring = isMonitoring,
@@ -278,7 +284,10 @@ class MainActivity : ComponentActivity() {
                                     },
                                 useFrontCamera = useFrontCamera,
                                 sessionStartTime = sessionStartTime,
-                                lastGuardedTime = lastGuardedTime
+                                lastGuardedTime = lastGuardedTime,
+                                motionThresholdPercent = motionThresholdPercent,
+                                audioThresholdRms = audioThresholdRms,
+                                capabilities = sensorCapabilities
                             )
 
                             val lifecycleOwner = LocalLifecycleOwner.current
@@ -317,15 +326,15 @@ class MainActivity : ComponentActivity() {
                                 lightEnabled = it
                                 prefs.edit().putBoolean("light_enabled", it).apply()
                             },
-                            motionSensitivity = motionSensitivity,
-                            onMotionSensitivityChange = {
-                                motionSensitivity = it
-                                prefs.edit().putFloat("motion_sensitivity", it).apply()
+                            cameraSensitivityPercent = cameraSensitivityPercent,
+                            onCameraSensitivityChange = {
+                                cameraSensitivityPercent = it
+                                prefs.edit().putInt("camera_sensitivity_percent", it).apply()
                             },
-                            soundThreshold = soundThreshold,
-                            onSoundThresholdChange = {
-                                soundThreshold = it
-                                prefs.edit().putFloat("sound_threshold", it).apply()
+                            microphoneSensitivityPercent = microphoneSensitivityPercent,
+                            onMicrophoneSensitivityChange = {
+                                microphoneSensitivityPercent = it
+                                prefs.edit().putInt("microphone_sensitivity_percent", it).apply()
                             },
                             pushAlerts = pushAlerts,
                             onPushAlertsToggle = {
@@ -336,11 +345,23 @@ class MainActivity : ComponentActivity() {
                             onSavePhotosToggle = {
                                 savePhotos = it
                                 prefs.edit().putBoolean("save_photos", it).apply()
-                            }
+                            },
+                            capabilities = sensorCapabilities
                         )
                     }
                 }
             }
         }
+    }
+
+    private fun detectSensorCapabilities(context: Context): SensorCapabilities {
+        val packageManager = context.packageManager
+        val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        return SensorCapabilities(
+            hasCamera = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY),
+            hasMicrophone = packageManager.hasSystemFeature(PackageManager.FEATURE_MICROPHONE),
+            hasLight = sensorManager?.getDefaultSensor(Sensor.TYPE_LIGHT) != null,
+            hasAccelerometer = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
+        )
     }
 }

@@ -26,11 +26,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.havenapp.neruppu.data.camera.CameraManager
+import org.havenapp.neruppu.domain.model.AlertTarget
 import org.havenapp.neruppu.domain.model.SensorType
+import org.havenapp.neruppu.domain.repository.AlertTargetRepository
 import org.havenapp.neruppu.domain.repository.MediaUploadRepository
 import org.havenapp.neruppu.domain.repository.SensorRepository
 import org.havenapp.neruppu.domain.usecase.AttachAudioToEventUseCase
 import org.havenapp.neruppu.domain.usecase.HandleSensorEventUseCase
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -63,6 +66,7 @@ class MonitoringServiceTest {
 
     private val testDispatcher = UnconfinedTestDispatcher()
     private val sensorRepository = mockk<SensorRepository>(relaxed = true)
+    private val alertTargetRepository = mockk<AlertTargetRepository>(relaxed = true)
     private val handleUseCase = mockk<HandleSensorEventUseCase>(relaxed = true)
     private val attachUseCase = mockk<AttachAudioToEventUseCase>(relaxed = true)
     private val mediaUploadRepository = mockk<MediaUploadRepository>(relaxed = true)
@@ -82,6 +86,7 @@ class MonitoringServiceTest {
 
         coEvery { handleUseCase.execute(any()) } returns Result.success(1L)
         coEvery { mediaUploadRepository.enqueueUpload(any()) } just Runs
+        every { alertTargetRepository.activeTarget } returns AlertTarget.TELEGRAM
 
         val controller = Robolectric.buildService(MonitoringService::class.java)
         service = controller.get()
@@ -89,7 +94,7 @@ class MonitoringServiceTest {
         controller.create()
         
         // Manual injection AFTER create() to overwrite Hilt's real objects
-        val fieldNames = listOf("cameraManager", "sensorRepository", "handleSensorEventUseCase", "attachAudioToEventUseCase", "mediaUploadRepository", "serviceScope", "savePhotosPref")
+        val fieldNames = listOf("cameraManager", "sensorRepository", "handleSensorEventUseCase", "attachAudioToEventUseCase", "mediaUploadRepository", "alertTargetRepository", "serviceScope", "savePhotosPref")
         fieldNames.forEach { name ->
             val field = MonitoringService::class.java.getDeclaredField(name)
             field.isAccessible = true
@@ -99,6 +104,7 @@ class MonitoringServiceTest {
                 "handleSensorEventUseCase" -> field.set(service, handleUseCase)
                 "attachAudioToEventUseCase" -> field.set(service, attachUseCase)
                 "mediaUploadRepository" -> field.set(service, mediaUploadRepository)
+                "alertTargetRepository" -> field.set(service, alertTargetRepository)
                 "serviceScope" -> field.set(service, CoroutineScope(testDispatcher + SupervisorJob()))
                 "savePhotosPref" -> field.set(service, false)
             }
@@ -147,6 +153,22 @@ class MonitoringServiceTest {
     }
 
     
+    @Test
+    fun `TC-SVC-07 Sensitivity preferences update threshold flows`() {
+        service.getSharedPreferences("neruppu_prefs", android.content.Context.MODE_PRIVATE)
+            .edit()
+            .putInt("camera_sensitivity_percent", 60)
+            .putInt("microphone_sensitivity_percent", 25)
+            .apply()
+        val updatePrefValues = MonitoringService::class.java.getDeclaredMethod("updatePrefValues").apply {
+            isAccessible = true
+        }
+        updatePrefValues.invoke(service)
+
+        assertEquals(12f, service.motionThresholdPercent.value, 0.01f)
+        assertEquals(300f, service.audioThresholdRms.value, 0.01f)
+    }
+
     @Test
     fun `TC-SVC-99 Basic sanity check`() {
         // Simple test to ensure the service instance is created and accessible

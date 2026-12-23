@@ -93,7 +93,9 @@ import org.havenapp.neruppu.core.ui.theme.NeruppuRed
 import org.havenapp.neruppu.core.ui.theme.NeruppuTheme
 import org.havenapp.neruppu.core.ui.theme.TextPrimary
 import org.havenapp.neruppu.core.ui.theme.TextSecondary
+import org.havenapp.neruppu.domain.model.SensorCapabilities
 import org.havenapp.neruppu.ui.components.ScreenHeader
+import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(
@@ -103,14 +105,15 @@ fun SettingsScreen(
     onSoundToggle: (Boolean) -> Unit,
     lightEnabled: Boolean,
     onLightToggle: (Boolean) -> Unit,
-    motionSensitivity: Float,
-    onMotionSensitivityChange: (Float) -> Unit,
-    soundThreshold: Float,
-    onSoundThresholdChange: (Float) -> Unit,
+    cameraSensitivityPercent: Int,
+    onCameraSensitivityChange: (Int) -> Unit,
+    microphoneSensitivityPercent: Int,
+    onMicrophoneSensitivityChange: (Int) -> Unit,
     pushAlerts: Boolean,
     onPushAlertsToggle: (Boolean) -> Unit,
     savePhotos: Boolean,
     onSavePhotosToggle: (Boolean) -> Unit,
+    capabilities: SensorCapabilities = SensorCapabilities(),
     telegramViewModel: TelegramSettingsViewModel = hiltViewModel(),
     matrixViewModel: MatrixSettingsViewModel = hiltViewModel(),
     deletePasswordViewModel: DeletePasswordSettingsViewModel = hiltViewModel()
@@ -202,52 +205,76 @@ fun SettingsScreen(
             ) {
                 SectionTitle("Sensors")
                 SettingsList {
-                    SettingRow(
-                        icon = Icons.Default.CameraAlt,
-                        label = "Motion detection",
-                        subLabel = "CameraX analysis",
-                        checked = motionEnabled,
-                        onCheckedChange = onMotionToggle
-                    )
-                    SettingRow(
-                        icon = Icons.Default.Mic,
-                        label = "Acoustic monitor",
-                        subLabel = "Mic level tracking",
-                        checked = soundEnabled,
-                        onCheckedChange = onSoundToggle
-                    )
-                    SettingRow(
-                        icon = Icons.Default.WbSunny,
-                        label = "Luminosity",
-                        subLabel = "Ambient light sensor",
-                        checked = lightEnabled,
-                        onCheckedChange = onLightToggle
-                    )
+                    if (capabilities.hasCamera) {
+                        SettingRow(
+                            icon = Icons.Default.CameraAlt,
+                            label = "Motion detection",
+                            subLabel = "CameraX analysis",
+                            checked = motionEnabled,
+                            onCheckedChange = onMotionToggle
+                        )
+                    }
+                    if (capabilities.hasMicrophone) {
+                        SettingRow(
+                            icon = Icons.Default.Mic,
+                            label = "Acoustic monitor",
+                            subLabel = "Mic level tracking",
+                            checked = soundEnabled,
+                            onCheckedChange = onSoundToggle
+                        )
+                    }
+                    if (capabilities.hasLight) {
+                        SettingRow(
+                            icon = Icons.Default.WbSunny,
+                            label = "Luminosity",
+                            subLabel = "Ambient light sensor",
+                            checked = lightEnabled,
+                            onCheckedChange = onLightToggle
+                        )
+                    }
                 }
 
-                SectionTitle("Sensitivity")
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(BackgroundSecondary, RoundedCornerShape(12.dp))
-                        .border(0.5.dp, BorderTertiary, RoundedCornerShape(12.dp))
-                        .padding(12.dp)
-                ) {
-                    SliderWrap(
-                        label = "Motion threshold",
-                        value = motionSensitivity,
-                        onValueChange = onMotionSensitivityChange,
-                        displayValue = if (motionSensitivity < 0.3f) "Low" else if (motionSensitivity < 0.7f) "Medium" else "High",
-                        color = NeruppuOrange
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    SliderWrap(
-                        label = "Sound threshold",
-                        value = soundThreshold,
-                        onValueChange = onSoundThresholdChange,
-                        displayValue = "${(soundThreshold * 100).toInt()} dB",
-                        color = NeruppuBlue
-                    )
+                if (capabilities.hasCamera || capabilities.hasMicrophone) {
+                    SectionTitle("Sensitivity")
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(BackgroundSecondary, RoundedCornerShape(12.dp))
+                            .border(0.5.dp, BorderTertiary, RoundedCornerShape(12.dp))
+                            .padding(12.dp)
+                    ) {
+                        if (capabilities.hasCamera) {
+                            SliderWrap(
+                                label = "Camera motion sensitivity",
+                                value = cameraSensitivityPercent / 100f,
+                                onValueChange = { onCameraSensitivityChange((it * 100).roundToInt().coerceIn(0, 100)) },
+                                displayValue = "$cameraSensitivityPercent %",
+                                color = NeruppuOrange
+                            )
+                            Text(
+                                text = "Higher = more sensitive",
+                                color = TextSecondary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        if (capabilities.hasCamera && capabilities.hasMicrophone) {
+                            Spacer(modifier = Modifier.height(14.dp))
+                        }
+                        if (capabilities.hasMicrophone) {
+                            SliderWrap(
+                                label = "Microphone sensitivity",
+                                value = microphoneSensitivityPercent / 100f,
+                                onValueChange = { onMicrophoneSensitivityChange((it * 100).roundToInt().coerceIn(0, 100)) },
+                                displayValue = "$microphoneSensitivityPercent %",
+                                color = NeruppuBlue
+                            )
+                            Text(
+                                text = "Higher = more sensitive",
+                                color = TextSecondary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
                 }
 
                 SectionTitle("Notifications")
@@ -713,10 +740,10 @@ fun SettingsScreenPreview() {
             onSoundToggle = {},
             lightEnabled = false,
             onLightToggle = {},
-            motionSensitivity = 0.5f,
-            onMotionSensitivityChange = {},
-            soundThreshold = 0.6f,
-            onSoundThresholdChange = {},
+            cameraSensitivityPercent = 50,
+            onCameraSensitivityChange = {},
+            microphoneSensitivityPercent = 50,
+            onMicrophoneSensitivityChange = {},
             pushAlerts = true,
             onPushAlertsToggle = {},
             savePhotos = true,
