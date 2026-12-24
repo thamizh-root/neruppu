@@ -57,6 +57,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -93,6 +94,7 @@ import org.havenapp.neruppu.core.ui.theme.NeruppuRed
 import org.havenapp.neruppu.core.ui.theme.NeruppuTheme
 import org.havenapp.neruppu.core.ui.theme.TextPrimary
 import org.havenapp.neruppu.core.ui.theme.TextSecondary
+import org.havenapp.neruppu.domain.model.CameraLensOption
 import org.havenapp.neruppu.ui.components.ScreenHeader
 
 @Composable
@@ -111,6 +113,9 @@ fun SettingsScreen(
     onPushAlertsToggle: (Boolean) -> Unit,
     savePhotos: Boolean,
     onSavePhotosToggle: (Boolean) -> Unit,
+    cameraLensOptions: List<CameraLensOption> = emptyList(),
+    cameraLensMode: String = CameraLensOption.MODE_AUTO,
+    onCameraLensModeChange: (String) -> Unit = {},
     telegramViewModel: TelegramSettingsViewModel = hiltViewModel(),
     matrixViewModel: MatrixSettingsViewModel = hiltViewModel(),
     deletePasswordViewModel: DeletePasswordSettingsViewModel = hiltViewModel()
@@ -127,6 +132,13 @@ fun SettingsScreen(
     var showSetupPasswordDialog by remember { mutableStateOf(false) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showRemovePasswordDialog by remember { mutableStateOf(false) }
+    var showLensDialog by remember { mutableStateOf(false) }
+
+    val availableLenses = cameraLensOptions.ifEmpty {
+        listOf(CameraLensOption(CameraLensOption.MODE_AUTO, "Auto (widest available)"))
+    }
+    val currentLensLabel = availableLenses.firstOrNull { it.mode == cameraLensMode }?.label
+        ?: availableLenses.first().label
 
     var setupNewPassword by remember { mutableStateOf("") }
     var setupConfirmPassword by remember { mutableStateOf("") }
@@ -291,8 +303,57 @@ fun SettingsScreen(
                         onClick = { showMatrixConfig = true }
                     )
                 }
+
+                SectionTitle("Advanced options")
+                SettingsList {
+                    SettingValueRow(
+                        icon = Icons.Default.CameraAlt,
+                        label = "Rear camera field of view",
+                        value = currentLensLabel,
+                        onClick = { showLensDialog = true }
+                    )
+                }
             }
         }
+    }
+
+    if (showLensDialog) {
+        AlertDialog(
+            onDismissRequest = { showLensDialog = false },
+            title = { Text("Rear camera field of view") },
+            text = {
+                Column {
+                    availableLenses.forEach { option ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onCameraLensModeChange(option.mode)
+                                    showLensDialog = false
+                                }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = cameraLensMode == option.mode,
+                                onClick = {
+                                    onCameraLensModeChange(option.mode)
+                                    showLensDialog = false
+                                }
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(option.label, color = TextPrimary)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLensDialog = false }) {
+                    Text("Close")
+                }
+            },
+            containerColor = Color.White
+        )
     }
 
     PasswordManagementDialog(
@@ -569,6 +630,32 @@ fun PasswordManagementDialog(
         containerColor = Color.White,
         shape = RoundedCornerShape(16.dp)
     )
+}
+
+@Composable
+fun SettingValueRow(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .background(BackgroundSecondary, RoundedCornerShape(12.dp))
+            .border(0.5.dp, BorderTertiary, RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(20.dp))
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(label, color = TextPrimary, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Text(value, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+        }
+        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(20.dp))
+    }
 }
 
 @Composable
