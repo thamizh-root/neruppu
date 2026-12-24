@@ -25,6 +25,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import org.havenapp.neruppu.domain.model.Event
+import org.havenapp.neruppu.domain.model.EvidenceItem
+import org.havenapp.neruppu.domain.model.EvidenceKind
+import org.havenapp.neruppu.domain.repository.MediaExportRepository
 import org.havenapp.neruppu.domain.repository.SensorRepository
 import org.havenapp.neruppu.domain.usecase.ClearEventsResult
 import org.havenapp.neruppu.domain.usecase.ClearEventsWithPasswordUseCase
@@ -35,36 +38,92 @@ import javax.inject.Inject
 class LogsViewModel @Inject constructor(
     private val sensorRepository: SensorRepository,
     private val hasDeletePasswordUseCase: HasDeletePasswordUseCase,
-    private val clearEventsWithPasswordUseCase: ClearEventsWithPasswordUseCase
+    private val clearEventsWithPasswordUseCase: ClearEventsWithPasswordUseCase,
+    private val mediaExportRepository: MediaExportRepository
 ) : ViewModel() {
 
     private val _filter = MutableStateFlow("All")
     val filter: StateFlow<String> = _filter.asStateFlow()
 
+    private val _evidenceFilter = MutableStateFlow("All")
+    val evidenceFilter: StateFlow<String> = _evidenceFilter.asStateFlow()
+
     private val _deleteState = MutableStateFlow(LogsDeleteUiState())
     val deleteState: StateFlow<LogsDeleteUiState> = _deleteState.asStateFlow()
+
+    private val _exportMessage = MutableStateFlow<String?>(null)
+    val exportMessage: StateFlow<String?> = _exportMessage.asStateFlow()
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val events: Flow<PagingData<Event>> = _filter.flatMapLatest { filter ->
         sensorRepository.getEvents(filter)
     }.cachedIn(viewModelScope)
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val evidence: Flow<List<EvidenceItem>> = _evidenceFilter.flatMapLatest { filter ->
+        sensorRepository.getEvidence(filter)
+    }
+
     fun setFilter(filter: String) {
         _filter.value = filter
+    }
+
+    fun setEvidenceFilter(filter: String) {
+        _evidenceFilter.value = filter
+    }
+
+    fun exportToGallery(uri: String, kind: EvidenceKind) {
+        exportToGallery(listOf(uri to kind))
+    }
+
+    fun exportToGallery(items: List<Pair<String, EvidenceKind>>) {
+        viewModelScope.launch {
+            var failures = 0
+            items.forEach { (uri, kind) ->
+                if (mediaExportRepository.exportToGallery(uri, kind).isFailure) failures++
+            }
+            _exportMessage.value = when {
+                failures == 0 && items.size > 1 -> "Saved ${items.size} items to gallery"
+                failures == 0 -> "Saved to gallery"
+                failures == items.size -> "Export failed"
+                else -> "${items.size - failures} saved, $failures failed"
+            }
+        }
+    }
+
+    fun deleteEvidenceItems(items: List<EvidenceItem>) {
+        if (items.isEmpty()) return
+        viewModelScope.launch {
+            val result = runCatching {
+                sensorRepository.deleteEvidenceItems(items.map { it.eventId to it.kind })
+            }
+            _exportMessage.value = if (result.isSuccess) {
+                if (items.size == 1) "Deleted media" else "Deleted ${items.size} media"
+            } else {
+                "Delete failed"
+            }
+        }
+    }
+
+    fun reportExportPermissionDenied() {
+        _exportMessage.value = "Storage permission denied"
+    }
+
+    fun reportShareFailure() {
+        _exportMessage.value = "Unable to share media file"
+    }
+
+    fun clearExportMessage() {
+        _exportMessage.value = null
     }
 
     fun requestDelete() {
         viewModelScope.launch {
             val hasPassword = hasDeletePasswordUseCase.execute()
-            _deleteState.value = if (hasPassword) {
-                LogsDeleteUiState(showPasswordDialog = true, deleteMessage = null)
+            if (hasPassword) {
+                _deleteState.value = LogsDeleteUiState(showPasswordDialog = true, deleteMessage = null)
             } else {
-                LogsDeleteUiState(
-                    showPasswordDialog = false,
-                    deleteMessage = LogsDeleteMessage.Error(
-                        "Set a delete password in Settings before clearing events."
-                    )
-                )
+                clearLogs("")
             }
         }
     }

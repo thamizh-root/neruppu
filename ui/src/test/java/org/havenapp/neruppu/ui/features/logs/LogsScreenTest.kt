@@ -47,13 +47,15 @@ class LogsScreenTest {
         val clearEventsWithPasswordUseCase = mockk<ClearEventsWithPasswordUseCase>()
 
         coEvery { sensorRepository.getEvents(any()) } returns flowOf(PagingData.empty())
+        every { sensorRepository.getEvidence(any()) } returns flowOf(emptyList())
         every { hasDeletePasswordUseCase.execute() } returns false
         coEvery { clearEventsWithPasswordUseCase.execute(any()) } returns ClearEventsResult.Success
 
         return LogsViewModel(
             sensorRepository = sensorRepository,
             hasDeletePasswordUseCase = hasDeletePasswordUseCase,
-            clearEventsWithPasswordUseCase = clearEventsWithPasswordUseCase
+            clearEventsWithPasswordUseCase = clearEventsWithPasswordUseCase,
+            mediaExportRepository = mockk(relaxed = true)
         )
     }
 
