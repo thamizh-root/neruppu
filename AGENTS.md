@@ -48,11 +48,10 @@ Remote alerts are sent via the **Matrix Protocol** using a lightweight Ktor-base
 
 ## ⚠️ CRITICAL ISSUES (Must Fix Before Production)
 
-### 1. Android Gradle Plugin Incompatibility
+### 1. Android Gradle Plugin and 16 KB Page Support
 - **File**: `gradle/libs.versions.toml:2`
-- **Issue**: AGP 8.2.2 doesn't natively support compileSdk 35
-- **Fix**: Suppressed via `android.suppressUnsupportedCompileSdk=35` in gradle.properties
-- **Impact**: Warning suppressed, monitor for issues
+- **Status**: ✅ Fixed - AGP 8.6.0 with Gradle 8.7 supports compileSdk 35 and 16 KB page packaging
+- **Note**: No temporary `suppressUnsupportedCompileSdk` workaround is needed
 
 ### 2. Alpha Dependency in Production
 - **File**: `gradle/libs.versions.toml:22`
@@ -167,9 +166,6 @@ Remote alerts are sent via the **Matrix Protocol** using a lightweight Ktor-base
 - ✅ **#13 LogsScreen**: Added isReleased flag to prevent MediaPlayer race conditions on dispose
 
 ## RECOMMENDATIONS FOR PRODUCTION
-
-1. **AGP update recommended**:
-   - AGP 8.6.0+ officially supports compileSdk 35
 
 2. **Verify ProGuard rules** are complete for all dependencies used
 
