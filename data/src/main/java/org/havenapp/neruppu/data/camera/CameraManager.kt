@@ -46,6 +46,9 @@ class CameraManager(private val context: Context) {
     private var imageAnalysis: ImageAnalysis? = null
     private var motionAnalyzer: MotionAnalyzer? = null
      
+    private var currentMotionAnalysisEnabled: Boolean? = null
+    private var currentSensitivity: Int? = null
+    private var cameraGeneration = 0L
     private val mutex = Mutex()
     private var cameraExecutor: ExecutorService = Executors.newSingleThreadExecutor()
      
@@ -108,23 +111,37 @@ class CameraManager(private val context: Context) {
         lifecycleOwner: LifecycleOwner,
         useFrontCamera: Boolean,
         sensitivity: Int = 15,
+        enableMotionAnalysis: Boolean = true,
         onMotionDetected: (Double) -> Unit
     ) {
-        if (isBound && currentCameraSide == useFrontCamera && currentLifecycleOwner == lifecycleOwner) {
+        if (isBound &&
+            currentCameraSide == useFrontCamera &&
+            currentLifecycleOwner == lifecycleOwner &&
+            currentMotionAnalysisEnabled == enableMotionAnalysis &&
+            currentSensitivity == sensitivity
+        ) {
             Log.d("CameraManager", "Camera already bound to service lifecycle. Keeping active.")
             return
         }
         
         sensitivityPref = sensitivity.toFloat()
         onMotionDetectedCallback = onMotionDetected
-        
-        if (cameraExecutor.isShutdown) {
-            cameraExecutor = Executors.newSingleThreadExecutor()
-        }
+        val generation = ++cameraGeneration
 
         getCameraProvider { cameraProvider ->
+            if (generation != cameraGeneration) {
+                Log.d("CameraManager", "Ignoring stale camera bind")
+                return@getCameraProvider
+            }
             try {
+                if (cameraExecutor.isShutdown) {
+                    cameraExecutor = Executors.newSingleThreadExecutor()
+                }
                 cameraProvider.unbindAll()
+                imageAnalysis?.clearAnalyzer()
+                imageAnalysis = null
+                motionAnalyzer?.cleanup()
+                motionAnalyzer = null
                 
                 val useCases = mutableListOf<androidx.camera.core.UseCase>()
 
@@ -154,19 +171,21 @@ class CameraManager(private val context: Context) {
                     .build()
                 useCases.add(imageCapture!!)
 
-                motionAnalyzer = MotionAnalyzer(
-                    onMotionDetected,
-                    sensitivity,
-                    ContextBatteryLevelProvider(context)
-                )
-                imageAnalysis = ImageAnalysis.Builder()
-                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                    .setResolutionSelector(analysisResolutionSelector)
-                    .build()
-                    .also {
-                        it.setAnalyzer(cameraExecutor, motionAnalyzer!!)
-                    }
-                useCases.add(imageAnalysis!!)
+                if (enableMotionAnalysis) {
+                    motionAnalyzer = MotionAnalyzer(
+                        onMotionDetected,
+                        sensitivity,
+                        ContextBatteryLevelProvider(context)
+                    )
+                    imageAnalysis = ImageAnalysis.Builder()
+                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .setResolutionSelector(analysisResolutionSelector)
+                        .build()
+                        .also {
+                            it.setAnalyzer(cameraExecutor, motionAnalyzer!!)
+                        }
+                    useCases.add(imageAnalysis!!)
+                }
 
                 val cameraSelector = if (useFrontCamera) {
                     CameraSelector.DEFAULT_FRONT_CAMERA
@@ -183,32 +202,51 @@ class CameraManager(private val context: Context) {
                 isBound = true
                 currentCameraSide = useFrontCamera
                 currentLifecycleOwner = lifecycleOwner
+                currentMotionAnalysisEnabled = enableMotionAnalysis
+                currentSensitivity = sensitivity
                 Log.d("CameraManager", "CAMERA SYSTEM INITIALIZED BY SERVICE: Bound to $lifecycleOwner")
             } catch (exc: Exception) {
                 Log.e("CameraManager", "CRITICAL: Service-side camera binding failed", exc)
                 isBound = false
+                currentMotionAnalysisEnabled = null
+                currentSensitivity = null
             }
         }
     }
 
 
     fun unbind() {
+        val generation = ++cameraGeneration
+        isBound = false
+        currentCameraSide = null
+        currentLifecycleOwner = null
+        currentMotionAnalysisEnabled = null
+        currentSensitivity = null
         getCameraProvider { cameraProvider ->
+            if (generation != cameraGeneration) {
+                Log.d("CameraManager", "Ignoring stale camera unbind")
+                return@getCameraProvider
+            }
             cameraProvider.unbindAll()
-            isBound = false
-            currentCameraSide = null
-            currentLifecycleOwner = null
             imageCapture = null
             imageAnalysis?.clearAnalyzer()
             imageAnalysis = null
             motionAnalyzer?.cleanup()
             motionAnalyzer = null
-            cameraExecutor.shutdown()
+            if (!cameraExecutor.isShutdown) {
+                cameraExecutor.shutdown()
+            }
             Log.d("CameraManager", "Camera system released")
         }
     }
 
     fun release() {
+        cameraGeneration++
+        isBound = false
+        currentCameraSide = null
+        currentLifecycleOwner = null
+        currentMotionAnalysisEnabled = null
+        currentSensitivity = null
         if (!cameraExecutor.isShutdown) {
             cameraExecutor.shutdown()
         }

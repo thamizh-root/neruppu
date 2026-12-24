@@ -74,22 +74,21 @@ class LightSensorDriverTest {
         sensorField.set(event, lightSensor)
         val valuesField = SensorEvent::class.java.getField("values")
         
-        // First sample: 10 lux (should emit because lastValue is null)
+        // First sample: 10 lux sets the baseline and does NOT emit
         valuesField.set(event, floatArrayOf(10f))
         listenerSlot.captured.onSensorChanged(event)
-        assertEquals(1, results.size)
-        assertEquals(10f, results[0])
+        assertEquals(0, results.size)
 
-        // Second sample: 11 lux (delta 1 < 2, should NOT emit)
+        // Second sample: 11 lux (delta 1 < 2, baseline kept, no emit)
         valuesField.set(event, floatArrayOf(11f))
         listenerSlot.captured.onSensorChanged(event)
-        assertEquals(1, results.size)
+        assertEquals(0, results.size)
 
-        // Third sample: 13 lux (delta 3 > 2, should emit)
+        // Third sample: 13 lux (delta 3 > 2 from baseline, emits)
         valuesField.set(event, floatArrayOf(13f))
         listenerSlot.captured.onSensorChanged(event)
-        assertEquals(2, results.size)
-        assertEquals(13f, results[1])
+        assertEquals(1, results.size)
+        assertEquals(13f, results[0])
 
         job.cancel()
     }
