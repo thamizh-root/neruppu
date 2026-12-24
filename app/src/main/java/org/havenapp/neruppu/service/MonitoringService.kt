@@ -139,11 +139,16 @@ class MonitoringService : LifecycleService() {
                     updatePrefValues()
                     if (key == "audio_threshold") startMicrophoneMonitoring()
                 }
+                "save_videos" -> {
+                    Log.d("MonitoringService", "Prefs changed ($key), updating values...")
+                    updatePrefValues()
+                }
             }
         }
     }
 
     private var savePhotosPref = true
+    private var saveVideosPref = true
     private var sensitivityPref = 15f
     private var useFrontCameraPref = false
     private var audioThresholdPref = 200f
@@ -151,6 +156,7 @@ class MonitoringService : LifecycleService() {
     private fun updatePrefValues() {
         val prefs = getSharedPreferences("neruppu_prefs", MODE_PRIVATE)
         savePhotosPref = prefs.getBoolean("save_photos", true)
+        saveVideosPref = prefs.getBoolean("save_videos", true)
         sensitivityPref = prefs.getFloat("motion_sensitivity", 15f)
         useFrontCameraPref = prefs.getBoolean("use_front_camera", false)
         audioThresholdPref = prefs.getFloat("audio_threshold", 200f)
@@ -601,6 +607,26 @@ class MonitoringService : LifecycleService() {
             Log.e("MonitoringService", "UseCase failed", result.exceptionOrNull())
         }
 
+        // Schedule deferred notification via WorkManager (Best Practice)
+        val workData = Data.Builder()
+            .putString("event_type", type.name)
+            .putString("description", description)
+            .build()
+
+        val notificationWork = OneTimeWorkRequestBuilder<EventNotificationWorker>()
+            .setInputData(workData)
+            .build()
+
+        WorkManager.getInstance(this).enqueueUniqueWork(
+            "security_notification",
+            androidx.work.ExistingWorkPolicy.REPLACE,
+            notificationWork
+        )
+
+        if (id > 0 && type == SensorType.CAMERA_MOTION && saveVideosPref) {
+            captureVideoForEvent(id)
+        }
+
         if (id > 0 && type != SensorType.MICROPHONE && alertTargetRepository.activeTarget != AlertTarget.NONE) {
             serviceScope.launch {
                 try {
@@ -610,25 +636,37 @@ class MonitoringService : LifecycleService() {
                 }
             }
         }
-        
-        // Schedule deferred notification via WorkManager (Best Practice)
-        val workData = Data.Builder()
-            .putString("event_type", type.name)
-            .putString("description", description)
-            .build()
-        
-        val notificationWork = OneTimeWorkRequestBuilder<EventNotificationWorker>()
-            .setInputData(workData)
-            .build()
-            
-        WorkManager.getInstance(this).enqueueUniqueWork(
-            "security_notification",
-            androidx.work.ExistingWorkPolicy.REPLACE,
-            notificationWork
-        )
 
         Log.i("MonitoringService", "EVENT PROCESSED: $type (Local ID: $id)")
         return id
+    }
+
+    private suspend fun captureVideoForEvent(eventId: Long) {
+        Log.d(
+            "MonitoringService",
+            "Recording ${CameraManager.VIDEO_DURATION_MS / 1000}s video clip for event $eventId"
+        )
+        // Release AudioRecord before MediaRecorder starts capturing audio for the clip.
+        microphoneJob?.cancel()
+        microphoneJob = null
+        try {
+            delay(400)
+            val videoFile = cameraManager.recordVideo(CameraManager.VIDEO_DURATION_MS)
+            if (videoFile != null) {
+                sensorRepository.updateEventVideo(eventId, videoFile.absolutePath)
+                Log.i("MonitoringService", "VIDEO CLIP CAPTURED: ${videoFile.absolutePath}")
+            } else {
+                Log.w("MonitoringService", "Video capture failed or unavailable for event $eventId")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("MonitoringService", "Video capture failed for event $eventId", e)
+        } finally {
+            if (_isMonitoring.value) {
+                startMicrophoneMonitoring()
+            }
+        }
     }
 
     private fun createNotificationChannel() {

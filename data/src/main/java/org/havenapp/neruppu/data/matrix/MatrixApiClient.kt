@@ -223,6 +223,28 @@ class MatrixApiClient @Inject constructor(
         if (BuildConfig.DEBUG) Log.e("MatrixApiClient", "Exception during sendAudioEvent", it)
     }
 
+    // Send video event with mxc:// URI
+    suspend fun sendVideoEvent(
+        mxcUri: String,
+        caption: String,
+        mimeType: String = "video/mp4",
+        txnId: String = UUID.randomUUID().toString()
+    ): Result<Unit> = runCatching {
+        val resolvedRoomId = resolveRoomId(configStore.roomId).getOrThrow()
+
+        val sendResult = performSendMedia(resolvedRoomId, "m.video", mxcUri, caption, mimeType, txnId)
+
+        if (sendResult.isFailure) {
+            if (BuildConfig.DEBUG) Log.w("MatrixApiClient", "Initial video send failed, attempting to join and retry...")
+            joinRoom(resolvedRoomId).onSuccess {
+                return performSendMedia(resolvedRoomId, "m.video", mxcUri, caption, mimeType, txnId)
+            }
+        }
+        sendResult.getOrThrow()
+    }.onFailure {
+        if (BuildConfig.DEBUG) Log.e("MatrixApiClient", "Exception during sendVideoEvent", it)
+    }
+
     private suspend fun performSendMedia(
         roomId: String,
         msgType: String,

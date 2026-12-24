@@ -17,7 +17,9 @@
 
 package org.havenapp.neruppu.data.camera
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.util.Log
 import android.util.Size
@@ -26,6 +28,14 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.video.FallbackStrategy
+import androidx.camera.video.FileOutputOptions
+import androidx.camera.video.Quality
+import androidx.camera.video.QualitySelector
+import androidx.camera.video.Recorder
+import androidx.camera.video.Recording
+import androidx.camera.video.VideoCapture
+import androidx.camera.video.VideoRecordEvent
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -44,7 +54,9 @@ class CameraManager(private val context: Context) {
 
     private var imageCapture: ImageCapture? = null
     private var imageAnalysis: ImageAnalysis? = null
+    private var videoCapture: VideoCapture<Recorder>? = null
     private var motionAnalyzer: MotionAnalyzer? = null
+    private var activeRecording: Recording? = null
      
     private val mutex = Mutex()
     private var cameraExecutor: ExecutorService = Executors.newSingleThreadExecutor()
@@ -103,6 +115,69 @@ class CameraManager(private val context: Context) {
     }
 
     fun getDifferenceMap(): Nothing? = null
+
+    suspend fun recordVideo(durationMs: Long = VIDEO_DURATION_MS): File? = suspendCancellableCoroutine { continuation ->
+        val capture = videoCapture
+        if (capture == null || !isBound) {
+            Log.e("CameraManager", "Cannot record video: camera or VideoCapture not bound")
+            if (continuation.isActive) continuation.resume(null)
+            return@suspendCancellableCoroutine
+        }
+        if (activeRecording != null) {
+            Log.w("CameraManager", "Video recording already active")
+            if (continuation.isActive) continuation.resume(null)
+            return@suspendCancellableCoroutine
+        }
+
+        val outputDir = File(context.filesDir, "captures").apply { mkdirs() }
+        val file = File(outputDir, "neruppu_video_${System.currentTimeMillis()}.mp4")
+        val outputOptions = FileOutputOptions.Builder(file)
+            .setDurationLimitMillis(durationMs)
+            .build()
+
+        val pendingRecording = try {
+            capture.output.prepareRecording(context, outputOptions).apply {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    withAudioEnabled()
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("CameraManager", "Failed to prepare video recording", e)
+            file.delete()
+            if (continuation.isActive) continuation.resume(null)
+            return@suspendCancellableCoroutine
+        }
+
+        try {
+            val recording = pendingRecording.start(ContextCompat.getMainExecutor(context)) { event ->
+                if (event is VideoRecordEvent.Finalize) {
+                    activeRecording = null
+                    if (event.hasError()) {
+                        Log.e("CameraManager", "VIDEO CAPTURE FAILED: ${event.error}", event.cause)
+                        file.delete()
+                        if (continuation.isActive) continuation.resume(null)
+                    } else {
+                        Log.i("CameraManager", "VIDEO SAVED: ${file.absolutePath}")
+                        if (continuation.isActive) continuation.resume(file)
+                    }
+                }
+            }
+            activeRecording = recording
+            continuation.invokeOnCancellation {
+                Log.d("CameraManager", "Video recording cancelled")
+                try {
+                    activeRecording?.close()
+                } catch (_: Exception) {
+                }
+                activeRecording = null
+                file.delete()
+            }
+        } catch (e: Exception) {
+            Log.e("CameraManager", "Failed to start video recording", e)
+            file.delete()
+            if (continuation.isActive) continuation.resume(null)
+        }
+    }
 
     fun bindCamera(
         lifecycleOwner: LifecycleOwner,
@@ -168,17 +243,43 @@ class CameraManager(private val context: Context) {
                     }
                 useCases.add(imageAnalysis!!)
 
+                val recorder = Recorder.Builder()
+                    .setQualitySelector(
+                        QualitySelector.from(
+                            Quality.SD,
+                            FallbackStrategy.lowerQualityOrHigherThan(Quality.SD)
+                        )
+                    )
+                    .build()
+                videoCapture = VideoCapture.withOutput(recorder)
+                useCases.add(videoCapture!!)
+
                 val cameraSelector = if (useFrontCamera) {
                     CameraSelector.DEFAULT_FRONT_CAMERA
                 } else {
                     CameraSelector.DEFAULT_BACK_CAMERA
                 }
 
-                cameraProvider.bindToLifecycle(
-                    lifecycleOwner,
-                    cameraSelector,
-                    *useCases.toTypedArray()
-                )
+                try {
+                    cameraProvider.bindToLifecycle(
+                        lifecycleOwner,
+                        cameraSelector,
+                        *useCases.toTypedArray()
+                    )
+                } catch (videoBindError: Exception) {
+                    if (videoCapture != null) {
+                        Log.w("CameraManager", "Binding with VideoCapture failed, retrying without video", videoBindError)
+                        videoCapture?.let { useCases.remove(it) }
+                        videoCapture = null
+                        cameraProvider.bindToLifecycle(
+                            lifecycleOwner,
+                            cameraSelector,
+                            *useCases.toTypedArray()
+                        )
+                    } else {
+                        throw videoBindError
+                    }
+                }
                 
                 isBound = true
                 currentCameraSide = useFrontCamera
@@ -194,6 +295,11 @@ class CameraManager(private val context: Context) {
 
     fun unbind() {
         getCameraProvider { cameraProvider ->
+            try {
+                activeRecording?.close()
+            } catch (_: Exception) {
+            }
+            activeRecording = null
             cameraProvider.unbindAll()
             isBound = false
             currentCameraSide = null
@@ -201,6 +307,7 @@ class CameraManager(private val context: Context) {
             imageCapture = null
             imageAnalysis?.clearAnalyzer()
             imageAnalysis = null
+            videoCapture = null
             motionAnalyzer?.cleanup()
             motionAnalyzer = null
             cameraExecutor.shutdown()
@@ -209,8 +316,17 @@ class CameraManager(private val context: Context) {
     }
 
     fun release() {
+        try {
+            activeRecording?.close()
+        } catch (_: Exception) {
+        }
+        activeRecording = null
         if (!cameraExecutor.isShutdown) {
             cameraExecutor.shutdown()
         }
+    }
+
+    companion object {
+        const val VIDEO_DURATION_MS = 10_000L
     }
 }

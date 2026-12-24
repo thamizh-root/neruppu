@@ -32,6 +32,7 @@ data class Event(
     val description: String,
     val mediaUri: String? = null,
     val audioUri: String? = null,
+    val videoUri: String? = null,
     val uploadStatus: UploadStatus = UploadStatus.PENDING,
     val uploadTarget: String? = null,
     val uploadedAt: Long? = null,

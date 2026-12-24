@@ -125,6 +125,8 @@ class ClearEventsWithPasswordUseCaseTest {
 
         override suspend fun updateEventAudio(eventId: Long, audioUri: String) = Unit
 
+        override suspend fun updateEventVideo(eventId: Long, videoUri: String) = Unit
+
         override suspend fun updateEventUploadStatus(
             eventId: Long,
             status: UploadStatus,
@@ -139,12 +141,15 @@ class ClearEventsWithPasswordUseCaseTest {
         }
 
         override suspend fun getPendingUploadEvents(limit: Int): List<Event> = emptyList()
+
+        override suspend fun getLastEventTimestamp(): Long? = null
     }
 
     private object FailingSensorRepository : SensorRepository {
         override fun getEvents(filter: String): Flow<PagingData<Event>> = flowOf(PagingData.empty())
         override suspend fun saveEvent(event: Event): Long = 1L
         override suspend fun updateEventAudio(eventId: Long, audioUri: String) = Unit
+        override suspend fun updateEventVideo(eventId: Long, videoUri: String) = Unit
         override suspend fun updateEventUploadStatus(
             eventId: Long,
             status: UploadStatus,
@@ -156,5 +161,7 @@ class ClearEventsWithPasswordUseCaseTest {
         override suspend fun clearEvents(deleteFiles: Boolean) = throw IllegalStateException("clear failed")
 
         override suspend fun getPendingUploadEvents(limit: Int): List<Event> = emptyList()
+
+        override suspend fun getLastEventTimestamp(): Long? = null
     }
 }

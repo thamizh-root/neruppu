@@ -79,108 +79,48 @@ class MediaUploadRepositoryImpl @Inject constructor(
             }
 
             var uploadSucceeded = true
+            val mediaUri = event.mediaUri
+            val videoUri = event.videoUri
+            val audioUri = event.audioUri
 
-            // Upload image first (if present)
-            if (event.mediaUri != null) {
-                val mediaUri = event.mediaUri!!
-                val file = File(mediaUri)
-                if (!file.exists()) {
-                    sensorRepository.updateEventUploadStatus(
-                        eventId = event.id,
-                        status = UploadStatus.FAILED,
-                        target = target.name,
-                        uploadedAt = null,
-                        failureReason = "Media file not found: $mediaUri"
-                    )
-                    hasFailure = true
-                    uploadSucceeded = false
-                } else {
-                    val payload = AlertPayload.MediaAlert(
-                        sensorType = event.sensorType,
-                        message = event.description,
-                        mediaFile = MediaFile(
-                            absolutePath = mediaUri,
-                            mimeType = guessMimeType(mediaUri),
-                            sizeBytes = file.length(),
-                            timestamp = event.timestamp.toEpochMilli()
-                        ),
-                        timestamp = event.timestamp.toEpochMilli()
-                    )
-
-                    val result = transport.send(payload)
-                    if (result.isFailure) {
-                        hasFailure = true
-                        uploadSucceeded = false
-                        val error = result.exceptionOrNull()?.message ?: "Unknown error"
-                        sensorRepository.updateEventUploadStatus(
-                            eventId = event.id,
-                            status = UploadStatus.FAILED,
-                            target = target.name,
-                            uploadedAt = null,
-                            failureReason = "Image upload failed: $error"
-                        )
-                    } else {
-                        deleteMediaFile(mediaUri)
-                    }
-                }
+            if (mediaUri != null) {
+                uploadSucceeded = uploadMedia(event, target, mediaUri, "Image", transport)
+                if (!uploadSucceeded) hasFailure = true
             }
 
-            // Upload audio (if present) - separate from image
-            if (uploadSucceeded && event.audioUri != null) {
-                val audioUri = event.audioUri!!
-                val file = File(audioUri)
-                if (!file.exists()) {
-                    sensorRepository.updateEventUploadStatus(
-                        eventId = event.id,
-                        status = UploadStatus.FAILED,
-                        target = target.name,
-                        uploadedAt = null,
-                        failureReason = "Audio file not found: $audioUri"
-                    )
-                    hasFailure = true
-                    uploadSucceeded = false
-                } else {
-                    val payload = AlertPayload.MediaAlert(
-                        sensorType = event.sensorType,
-                        message = event.description,
-                        mediaFile = MediaFile(
-                            absolutePath = audioUri,
-                            mimeType = guessMimeType(audioUri),
-                            sizeBytes = file.length(),
-                            timestamp = event.timestamp.toEpochMilli()
-                        ),
-                        timestamp = event.timestamp.toEpochMilli()
-                    )
+            if (uploadSucceeded && videoUri != null) {
+                uploadSucceeded = uploadMedia(event, target, videoUri, "Video", transport)
+                if (!uploadSucceeded) hasFailure = true
+            }
 
-                    val result = transport.send(payload)
-                    if (result.isFailure) {
-                        hasFailure = true
-                        uploadSucceeded = false
-                        val error = result.exceptionOrNull()?.message ?: "Unknown error"
-                        sensorRepository.updateEventUploadStatus(
-                            eventId = event.id,
-                            status = UploadStatus.FAILED,
-                            target = target.name,
-                            uploadedAt = null,
-                            failureReason = "Audio upload failed: $error"
-                        )
-                    } else {
-                        deleteMediaFile(audioUri)
-                    }
-                }
+            if (uploadSucceeded && audioUri != null) {
+                uploadSucceeded = uploadMedia(event, target, audioUri, "Audio", transport)
+                if (!uploadSucceeded) hasFailure = true
             }
 
             // If no media, send text alert
-            if (uploadSucceeded && event.mediaUri == null && event.audioUri == null) {
+            if (uploadSucceeded && mediaUri == null && videoUri == null && audioUri == null) {
                 val payload = AlertPayload.TextAlert(
                     sensorType = event.sensorType,
                     message = event.description,
                     timestamp = event.timestamp.toEpochMilli()
                 )
-                transport.send(payload)
+                val result = transport.send(payload)
+                if (result.isFailure) {
+                    hasFailure = true
+                    uploadSucceeded = false
+                    val error = result.exceptionOrNull()?.message ?: "Unknown error"
+                    sensorRepository.updateEventUploadStatus(
+                        eventId = event.id,
+                        status = UploadStatus.FAILED,
+                        target = target.name,
+                        uploadedAt = null,
+                        failureReason = "Text upload failed: $error"
+                    )
+                }
             }
 
-            // Mark as uploaded if all succeeded
+            // Mark as uploaded if all succeeded; local media is kept until logs are cleared.
             if (uploadSucceeded) {
                 sensorRepository.updateEventUploadStatus(
                     eventId = event.id,
@@ -195,39 +135,61 @@ class MediaUploadRepositoryImpl @Inject constructor(
         !hasFailure
     }
 
+    private suspend fun uploadMedia(
+        event: Event,
+        target: AlertTarget,
+        uri: String,
+        displayName: String,
+        transport: AlertTransport
+    ): Boolean {
+        val file = File(uri)
+        if (!file.exists()) {
+            sensorRepository.updateEventUploadStatus(
+                eventId = event.id,
+                status = UploadStatus.FAILED,
+                target = target.name,
+                uploadedAt = null,
+                failureReason = "$displayName file not found: $uri"
+            )
+            return false
+        }
+
+        val payload = AlertPayload.MediaAlert(
+            sensorType = event.sensorType,
+            message = event.description,
+            mediaFile = MediaFile(
+                absolutePath = uri,
+                mimeType = guessMimeType(uri),
+                sizeBytes = file.length(),
+                timestamp = event.timestamp.toEpochMilli()
+            ),
+            timestamp = event.timestamp.toEpochMilli()
+        )
+
+        val result = transport.send(payload)
+        if (result.isFailure) {
+            val error = result.exceptionOrNull()?.message ?: "Unknown error"
+            sensorRepository.updateEventUploadStatus(
+                eventId = event.id,
+                status = UploadStatus.FAILED,
+                target = target.name,
+                uploadedAt = null,
+                failureReason = "$displayName upload failed: $error"
+            )
+            return false
+        }
+        return true
+    }
+
     private fun guessMimeType(path: String): String {
+        val fileName = path.substringAfterLast('/')
         return when {
             path.endsWith(".jpg", ignoreCase = true) || path.endsWith(".jpeg", ignoreCase = true) -> "image/jpeg"
             path.endsWith(".png", ignoreCase = true) -> "image/png"
+            path.endsWith(".mp4", ignoreCase = true) && fileName.startsWith("neruppu_video_") -> "video/mp4"
             path.endsWith(".mp4", ignoreCase = true) -> "audio/mp4"
             path.endsWith(".m4a", ignoreCase = true) -> "audio/mp4"
             else -> "application/octet-stream"
-        }
-    }
-
-    private fun deleteMediaFile(path: String) {
-        val file = File(path)
-        if (!file.exists()) {
-            if (BuildConfig.DEBUG) {
-                Log.d("MediaUploadRepository", "Media file already missing: $path")
-            }
-            return
-        }
-
-        try {
-            if (file.delete()) {
-                if (BuildConfig.DEBUG) {
-                    Log.d("MediaUploadRepository", "Deleted media file: $path")
-                }
-            } else {
-                if (BuildConfig.DEBUG) {
-                    Log.w("MediaUploadRepository", "Failed to delete media file: $path")
-                }
-            }
-        } catch (e: Exception) {
-            if (BuildConfig.DEBUG) {
-                Log.w("MediaUploadRepository", "Failed to delete media file: $path", e)
-            }
         }
     }
 }

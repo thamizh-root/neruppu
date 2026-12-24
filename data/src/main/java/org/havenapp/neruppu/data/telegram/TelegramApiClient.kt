@@ -112,6 +112,21 @@ class TelegramApiClient @Inject constructor(
         if (response.status.value !in 200..299) error("Telegram sendVoice failed: ${response.status}")
     }
 
+    suspend fun sendVideo(bytes: ByteArray, caption: String): Result<Unit> = runCatching {
+        val response: HttpResponse = client.post("$baseUrl/sendVideo") {
+            val formData = formData {
+                append("chat_id", configStore.chatId)
+                append("caption", caption)
+                append("video", bytes, Headers.build {
+                    append(HttpHeaders.ContentType, "video/mp4")
+                    append(HttpHeaders.ContentDisposition, "filename=\"alert.mp4\"")
+                })
+            }
+            setBody(MultiPartFormDataContent(formData))
+        }
+        if (response.status.value !in 200..299) error("Telegram sendVideo failed: ${response.status}")
+    }
+
     suspend fun testConnection(): Result<Unit> = runCatching {
         val response: HttpResponse = client.get("$baseUrl/getMe")
         if (response.status.value !in 200..299) {
