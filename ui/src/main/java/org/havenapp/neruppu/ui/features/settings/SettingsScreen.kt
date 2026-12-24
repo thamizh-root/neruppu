@@ -36,17 +36,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.Message
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PowerOff
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -103,6 +107,8 @@ fun SettingsScreen(
     onSoundToggle: (Boolean) -> Unit,
     lightEnabled: Boolean,
     onLightToggle: (Boolean) -> Unit,
+    accelerometerEnabled: Boolean = true,
+    onAccelerometerToggle: (Boolean) -> Unit = {},
     motionSensitivity: Float,
     onMotionSensitivityChange: (Float) -> Unit,
     soundThreshold: Float,
@@ -111,6 +117,14 @@ fun SettingsScreen(
     onPushAlertsToggle: (Boolean) -> Unit,
     savePhotos: Boolean,
     onSavePhotosToggle: (Boolean) -> Unit,
+    flashOnAlert: Boolean = false,
+    onFlashOnAlertToggle: (Boolean) -> Unit = {},
+    wifiEnabled: Boolean = true,
+    onWifiToggle: (Boolean) -> Unit = {},
+    chargerEnabled: Boolean = true,
+    onChargerToggle: (Boolean) -> Unit = {},
+    alertCooldownSeconds: Int = 30,
+    onAlertCooldownChange: (Int) -> Unit = {},
     telegramViewModel: TelegramSettingsViewModel = hiltViewModel(),
     matrixViewModel: MatrixSettingsViewModel = hiltViewModel(),
     deletePasswordViewModel: DeletePasswordSettingsViewModel = hiltViewModel()
@@ -268,6 +282,50 @@ fun SettingsScreen(
                     )
                 }
 
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(BackgroundSecondary, RoundedCornerShape(12.dp))
+                        .border(0.5.dp, BorderTertiary, RoundedCornerShape(12.dp))
+                        .padding(12.dp)
+                ) {
+                    Text(
+                        text = "Alert cooldown",
+                        color = TextPrimary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = "Minimum delay between alerts, all sensors combined",
+                        color = TextSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(3 to "3 s", 15 to "15 s", 30 to "30 s", 60 to "1 min", 120 to "2 min").forEach { (value, label) ->
+                            val selected = alertCooldownSeconds == value
+                            Surface(
+                                onClick = { onAlertCooldownChange(value) },
+                                shape = RoundedCornerShape(18.dp),
+                                color = if (selected) NeruppuOrange else Color.Transparent,
+                                border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, BorderTertiary),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (selected) Color.White else TextSecondary,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 8.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
                 SectionTitle("Log deletion")
                 DeletePasswordManagementRow(
                     hasPassword = deletePasswordUiState.hasPassword,
@@ -289,6 +347,38 @@ fun SettingsScreen(
                         label = "Matrix Alerts",
                         isConfigured = matrixUiState.isSaved,
                         onClick = { showMatrixConfig = true }
+                    )
+                }
+
+                SectionTitle("Advanced options")
+                SettingsList {
+                    SettingRow(
+                        icon = Icons.AutoMirrored.Filled.DirectionsRun,
+                        label = "Accelerometer",
+                        subLabel = "Physical and significant motion detection",
+                        checked = accelerometerEnabled,
+                        onCheckedChange = onAccelerometerToggle
+                    )
+                    SettingRow(
+                        icon = Icons.Default.FlashOn,
+                        label = "Flash on alert",
+                        subLabel = "3 flashes in 1 s on every alert",
+                        checked = flashOnAlert,
+                        onCheckedChange = onFlashOnAlertToggle
+                    )
+                    SettingRow(
+                        icon = Icons.Default.WifiOff,
+                        label = "Wi-Fi disconnection",
+                        subLabel = "Alert when Wi-Fi connection is lost",
+                        checked = wifiEnabled,
+                        onCheckedChange = onWifiToggle
+                    )
+                    SettingRow(
+                        icon = Icons.Default.PowerOff,
+                        label = "Charger disconnection",
+                        subLabel = "Alert when charger is unplugged",
+                        checked = chargerEnabled,
+                        onCheckedChange = onChargerToggle
                     )
                 }
             }

@@ -42,6 +42,7 @@ enum class SensorType {
     ACCELEROMETER,
     MICROPHONE,
     LIGHT,
+    WIFI,
     BAROMETER,
     POWER,
     CAMERA_MOTION

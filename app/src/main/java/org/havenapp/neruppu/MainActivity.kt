@@ -194,6 +194,11 @@ class MainActivity : ComponentActivity() {
         var soundThreshold by remember { mutableStateOf(prefs.getFloat("sound_threshold", 0.6f)) }
         var pushAlerts by remember { mutableStateOf(prefs.getBoolean("push_alerts", true)) }
         var savePhotos by remember { mutableStateOf(prefs.getBoolean("save_photos", true)) }
+        var flashOnAlert by remember { mutableStateOf(prefs.getBoolean("flash_on_alert", false)) }
+        var accelerometerEnabled by remember { mutableStateOf(prefs.getBoolean("accelerometer_enabled", true)) }
+        var wifiEnabled by remember { mutableStateOf(prefs.getBoolean("wifi_enabled", true)) }
+        var chargerEnabled by remember { mutableStateOf(prefs.getBoolean("charger_enabled", true)) }
+        var alertCooldownSeconds by remember { mutableIntStateOf(prefs.getInt("alert_cooldown_seconds", 30)) }
         var useFrontCamera by remember { mutableStateOf(prefs.getBoolean("use_front_camera", false)) }
 
         Scaffold(
@@ -256,6 +261,7 @@ class MainActivity : ComponentActivity() {
                             val lightLevel by service.lightLevel.collectAsState()
                             val sessionStartTime by service.sessionStartTime.collectAsState()
                             val lastGuardedTime by service.lastGuardedTime.collectAsState()
+                            val cooldownRemainingSeconds by service.cooldownRemainingSeconds.collectAsState()
 
                             DashboardScreen(
                                 isMonitoring = isMonitoring,
@@ -278,7 +284,8 @@ class MainActivity : ComponentActivity() {
                                     },
                                 useFrontCamera = useFrontCamera,
                                 sessionStartTime = sessionStartTime,
-                                lastGuardedTime = lastGuardedTime
+                                lastGuardedTime = lastGuardedTime,
+                                cooldownRemainingSeconds = cooldownRemainingSeconds
                             )
 
                             val lifecycleOwner = LocalLifecycleOwner.current
@@ -317,6 +324,11 @@ class MainActivity : ComponentActivity() {
                                 lightEnabled = it
                                 prefs.edit().putBoolean("light_enabled", it).apply()
                             },
+                            accelerometerEnabled = accelerometerEnabled,
+                            onAccelerometerToggle = {
+                                accelerometerEnabled = it
+                                prefs.edit().putBoolean("accelerometer_enabled", it).apply()
+                            },
                             motionSensitivity = motionSensitivity,
                             onMotionSensitivityChange = {
                                 motionSensitivity = it
@@ -336,6 +348,26 @@ class MainActivity : ComponentActivity() {
                             onSavePhotosToggle = {
                                 savePhotos = it
                                 prefs.edit().putBoolean("save_photos", it).apply()
+                            },
+                            flashOnAlert = flashOnAlert,
+                            onFlashOnAlertToggle = {
+                                flashOnAlert = it
+                                prefs.edit().putBoolean("flash_on_alert", it).apply()
+                            },
+                            wifiEnabled = wifiEnabled,
+                            onWifiToggle = {
+                                wifiEnabled = it
+                                prefs.edit().putBoolean("wifi_enabled", it).apply()
+                            },
+                            chargerEnabled = chargerEnabled,
+                            onChargerToggle = {
+                                chargerEnabled = it
+                                prefs.edit().putBoolean("charger_enabled", it).apply()
+                            },
+                            alertCooldownSeconds = alertCooldownSeconds,
+                            onAlertCooldownChange = {
+                                alertCooldownSeconds = it
+                                prefs.edit().putInt("alert_cooldown_seconds", it).apply()
                             }
                         )
                     }
