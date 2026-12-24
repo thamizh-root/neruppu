@@ -29,6 +29,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -61,7 +63,7 @@ class LightSensorDriverTest {
         val driver = LightSensorDriver(context)
         
         // Start observing
-        val results = mutableListOf<Float>()
+        val results = mutableListOf<LightReading>()
         val job = launch(Dispatchers.Unconfined) {
             driver.observeLightChanges(threshold = 2f).collect { results.add(it) }
         }
@@ -74,22 +76,24 @@ class LightSensorDriverTest {
         sensorField.set(event, lightSensor)
         val valuesField = SensorEvent::class.java.getField("values")
         
-        // First sample: 10 lux (should emit because lastValue is null)
+        // First sample: 10 lux sets the baseline and is emitted as a non-change reading
         valuesField.set(event, floatArrayOf(10f))
         listenerSlot.captured.onSensorChanged(event)
         assertEquals(1, results.size)
-        assertEquals(10f, results[0])
+        assertEquals(10f, results[0].lux)
+        assertFalse(results[0].isChange)
 
-        // Second sample: 11 lux (delta 1 < 2, should NOT emit)
+        // Second sample: 11 lux (delta 1 < 2, baseline kept, no emit)
         valuesField.set(event, floatArrayOf(11f))
         listenerSlot.captured.onSensorChanged(event)
         assertEquals(1, results.size)
 
-        // Third sample: 13 lux (delta 3 > 2, should emit)
+        // Third sample: 13 lux (delta 3 > 2 from baseline, emits a change)
         valuesField.set(event, floatArrayOf(13f))
         listenerSlot.captured.onSensorChanged(event)
         assertEquals(2, results.size)
-        assertEquals(13f, results[1])
+        assertEquals(13f, results[1].lux)
+        assertTrue(results[1].isChange)
 
         job.cancel()
     }

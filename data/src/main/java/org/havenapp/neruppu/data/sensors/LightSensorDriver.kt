@@ -27,21 +27,33 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 
+data class LightReading(
+    val lux: Float,
+    val isChange: Boolean
+)
+
 class LightSensorDriver(context: Context) {
     private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private val lightSensor = sensorManager.getDefaultSensor(Sensor.TYPE_LIGHT)
 
     private class LightListener(
         private val threshold: Float,
-        private val onLightChange: (Float) -> Unit,
+        private val onReading: (LightReading) -> Unit,
     ) : SensorEventListener {
         private var lastValue: Float? = null
         override fun onSensorChanged(event: SensorEvent?) {
             if (event?.sensor?.type == Sensor.TYPE_LIGHT) {
                 val currentValue = event.values[0]
-                if (lastValue == null || (kotlin.math.abs(currentValue - (lastValue ?: 0f)) > threshold)) {
+                val previousValue = lastValue
+                if (previousValue == null) {
+                    // First reading is the baseline: shown in UI, not an event.
                     lastValue = currentValue
-                    onLightChange(currentValue)
+                    onReading(LightReading(currentValue, isChange = false))
+                    return
+                }
+                if (kotlin.math.abs(currentValue - previousValue) > threshold) {
+                    lastValue = currentValue
+                    onReading(LightReading(currentValue, isChange = true))
                 }
             }
         }
@@ -49,11 +61,13 @@ class LightSensorDriver(context: Context) {
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
     }
 
-    fun observeLightChanges(threshold: Float = 2f): Flow<Float> = callbackFlow {
+    fun observeLightChanges(threshold: Float = 2f): Flow<LightReading> = callbackFlow {
         Log.d("LightSensorDriver", "Registering light sensor listener")
-        val listener = LightListener(threshold) { lux ->
-            Log.d("LightSensorDriver", "Light change detected: $lux lux")
-            trySend(lux)
+        val listener = LightListener(threshold) { reading ->
+            if (reading.isChange) {
+                Log.d("LightSensorDriver", "Light change detected: ${reading.lux} lux")
+            }
+            trySend(reading)
         }
 
         val registered = sensorManager.registerListener(
