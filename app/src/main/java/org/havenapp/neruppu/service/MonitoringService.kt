@@ -139,11 +139,19 @@ class MonitoringService : LifecycleService() {
                     updatePrefValues()
                     if (key == "audio_threshold") startMicrophoneMonitoring()
                 }
+                "motion_enabled", "sound_enabled", "light_enabled" -> {
+                    Log.d("MonitoringService", "Prefs changed ($key), restarting sensor flows...")
+                    updatePrefValues()
+                    restartSensorFlowsIfNeeded()
+                }
             }
         }
     }
 
     private var savePhotosPref = true
+    private var motionEnabledPref = true
+    private var soundEnabledPref = true
+    private var lightEnabledPref = false
     private var sensitivityPref = 15f
     private var useFrontCameraPref = false
     private var audioThresholdPref = 200f
@@ -151,6 +159,9 @@ class MonitoringService : LifecycleService() {
     private fun updatePrefValues() {
         val prefs = getSharedPreferences("neruppu_prefs", MODE_PRIVATE)
         savePhotosPref = prefs.getBoolean("save_photos", true)
+        motionEnabledPref = prefs.getBoolean("motion_enabled", true)
+        soundEnabledPref = prefs.getBoolean("sound_enabled", true)
+        lightEnabledPref = prefs.getBoolean("light_enabled", false)
         sensitivityPref = prefs.getFloat("motion_sensitivity", 15f)
         useFrontCameraPref = prefs.getBoolean("use_front_camera", false)
         audioThresholdPref = prefs.getFloat("audio_threshold", 200f)
@@ -363,6 +374,9 @@ class MonitoringService : LifecycleService() {
         uiSensorsJob = null
         sensorsJob?.cancel()
         sensorsJob = null
+        isRecordingAudio.set(false)
+        _audioLevel.value = 0f
+        _lightLevel.value = 0f
     }
 
 
@@ -375,9 +389,10 @@ class MonitoringService : LifecycleService() {
                 lifecycleOwner = this,
                 useFrontCamera = useFrontCameraPref,
                 sensitivity = (sensitivityPref * 30).toInt().coerceIn(5, 30),
+                enableMotionAnalysis = motionEnabledPref,
                 onMotionDetected = { level ->
                     _motionLevel.value = level
-                    if (_isMonitoring.value && level > 15.0) {
+                    if (_isMonitoring.value && motionEnabledPref && level > 15.0) {
                         Log.v("MonitoringService", "THRESHOLD EXCEEDED: $level")
                         serviceScope.launch {
                             handleEvent(SensorType.CAMERA_MOTION, "Camera motion detected: Level ${String.format("%.2f", level)}")
@@ -387,14 +402,15 @@ class MonitoringService : LifecycleService() {
             )
         }
 
-        if (sensorsJob?.isActive == true) {
-            Log.d("MonitoringService", "Sensors already running. Skipping re-initialization.")
-            return
-        }
-        
-// Start sensor data flows only if we are monitoring
-        // UI preview only needs the camera (handled above)
         if (_isMonitoring.value) {
+            if (sensorsJob?.isActive == true) {
+                Log.d("MonitoringService", "Sensors already running. Skipping re-initialization.")
+                return
+            }
+            uiSensorsJob?.cancel()
+            uiSensorsJob = null
+            microphoneJob?.cancel()
+            microphoneJob = null
             sensorsJob = serviceScope.launch {
                 Log.v("MonitoringService", "Launching sensor flows...")
                 
@@ -402,56 +418,102 @@ class MonitoringService : LifecycleService() {
                     .buffer()
                     .onEach { magnitude ->
                         Log.v("MonitoringService", "Motion event received")
-                        serviceScope.launch {
-                            handleEvent(SensorType.ACCELEROMETER, "Physical motion detected: Magnitude $magnitude")
+                        if (_isMonitoring.value) {
+                            serviceScope.launch {
+                                handleEvent(SensorType.ACCELEROMETER, "Physical motion detected: Magnitude $magnitude")
+                            }
                         }
                     }
-
-                val lightFlow = lightSensorDriver.observeLightChanges()
-                    .buffer()
-                    .onEach { lux ->
-                        _lightLevel.value = lux
-                        Log.v("MonitoringService", "Light event received")
-                        serviceScope.launch {
-                            handleEvent(SensorType.LIGHT, "Light change detected: $lux lux")
-                        }
-                    }
-
                 launch { accelerometerFlow.collect() }
-                launch { lightFlow.collect() }
+
+                if (lightEnabledPref) {
+                    val lightFlow = lightSensorDriver.observeLightChanges()
+                        .buffer()
+                        .onEach { lux ->
+                            _lightLevel.value = lux
+                            Log.v("MonitoringService", "Light event received")
+                            if (_isMonitoring.value) {
+                                serviceScope.launch {
+                                    handleEvent(SensorType.LIGHT, "Light change detected: $lux lux")
+                                }
+                            }
+                        }
+                    launch { lightFlow.collect() }
+                } else {
+                    _lightLevel.value = 0f
+                }
                 
                 // Significant Motion Monitoring (Ultra-low power wakeups)
                 launch {
                     significantMotionDriver.observeSignificantMotion().collect {
-                        handleEvent(SensorType.ACCELEROMETER, "Significant motion detected (hardware trigger)")
+                        if (_isMonitoring.value) {
+                            handleEvent(SensorType.ACCELEROMETER, "Significant motion detected (hardware trigger)")
+                        }
                     }
                 }
                 
-                startMicrophoneMonitoring()
-            }
-        } else if (_uiActive.value) {
-            // If UI is active but NOT monitoring, we still want to show levels
-            // but we can be more conservative or just show camera
-            uiSensorsJob?.cancel()
-            uiSensorsJob = serviceScope.launch {
-                launch {
-                    lightSensorDriver.observeLightChanges()
-                        .conflate()
-                        .collect { _lightLevel.value = it }
+                if (soundEnabledPref) {
+                    startMicrophoneMonitoring()
+                } else {
+                    microphoneJob?.cancel()
+                    microphoneJob = null
+                    _audioLevel.value = 0f
                 }
-                launch {
-                    microphoneDriver.observeNoise()
-                        .conflate()
-                        .collect { _audioLevel.value = it.toFloat() }
+            }
+        } else {
+            sensorsJob?.cancel()
+            sensorsJob = null
+            microphoneJob?.cancel()
+            microphoneJob = null
+            _audioLevel.value = 0f
+            if (_uiActive.value) {
+                // If UI is active but NOT monitoring, only collect levels without creating events.
+                if (uiSensorsJob?.isActive == true) return
+                uiSensorsJob = serviceScope.launch {
+                    if (lightEnabledPref) {
+                        launch {
+                            lightSensorDriver.observeLightChanges()
+                                .conflate()
+                                .collect { _lightLevel.value = it }
+                        }
+                    } else {
+                        _lightLevel.value = 0f
+                    }
+                    if (soundEnabledPref) {
+                        launch {
+                            microphoneDriver.observeNoise()
+                                .conflate()
+                                .collect { _audioLevel.value = it.toFloat() }
+                        }
+                    } else {
+                        _audioLevel.value = 0f
+                    }
                 }
             }
         }
+    }
+
+    private fun restartSensorFlowsIfNeeded() {
+        if (!_isMonitoring.value && !_uiActive.value) return
+        microphoneJob?.cancel()
+        microphoneJob = null
+        uiSensorsJob?.cancel()
+        uiSensorsJob = null
+        sensorsJob?.cancel()
+        sensorsJob = null
+        startMonitoring()
     }
 
     private var fastBaseline = 0f
     private var slowBaseline = 0f
 
     private fun startMicrophoneMonitoring() {
+        if (!soundEnabledPref) {
+            microphoneJob?.cancel()
+            microphoneJob = null
+            _audioLevel.value = 0f
+            return
+        }
         microphoneJob?.cancel()
         
         microphoneJob = serviceScope.launch {
@@ -690,6 +752,8 @@ class MonitoringService : LifecycleService() {
         heartbeatJob?.cancel()
         sensorsJob?.cancel()
         uiSensorsJob?.cancel()
+        microphoneJob?.cancel()
+        isRecordingAudio.set(false)
         serviceScope.cancel()
         cameraManager.release()
     }

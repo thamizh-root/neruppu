@@ -39,7 +39,13 @@ class LightSensorDriver(context: Context) {
         override fun onSensorChanged(event: SensorEvent?) {
             if (event?.sensor?.type == Sensor.TYPE_LIGHT) {
                 val currentValue = event.values[0]
-                if (lastValue == null || (kotlin.math.abs(currentValue - (lastValue ?: 0f)) > threshold)) {
+                val previousValue = lastValue
+                if (previousValue == null) {
+                    // First reading is the baseline, not a change event.
+                    lastValue = currentValue
+                    return
+                }
+                if (kotlin.math.abs(currentValue - previousValue) > threshold) {
                     lastValue = currentValue
                     onLightChange(currentValue)
                 }
