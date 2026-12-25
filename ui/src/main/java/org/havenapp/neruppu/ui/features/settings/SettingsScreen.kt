@@ -484,8 +484,7 @@ fun SettingsScreen(
             },
             canCopyTopic = ntfyUiState.topic.isNotBlank()
         ),
-        showMockMessage = false,
-        testButtonLabel = "Send test notification"
+        showMockMessage = false
     )
 }
 
