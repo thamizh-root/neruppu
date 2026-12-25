@@ -22,13 +22,17 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import org.havenapp.neruppu.domain.di.MatrixTransport
+import org.havenapp.neruppu.domain.di.NtfyTransport
 import org.havenapp.neruppu.domain.di.TelegramTransport
 import org.havenapp.neruppu.data.matrix.MatrixAlertTransport
 import org.havenapp.neruppu.data.matrix.MatrixConfigStore
+import org.havenapp.neruppu.data.ntfy.NtfyAlertTransport
+import org.havenapp.neruppu.data.ntfy.NtfyConfigStore
 import org.havenapp.neruppu.data.telegram.TelegramAlertTransport
 import org.havenapp.neruppu.data.telegram.TelegramConfigStore
 import org.havenapp.neruppu.data.storage.MediaStorageRepositoryImpl
 import org.havenapp.neruppu.domain.repository.MatrixConfigRepository
+import org.havenapp.neruppu.domain.repository.NtfyConfigRepository
 import org.havenapp.neruppu.domain.repository.TelegramConfigRepository
 import org.havenapp.neruppu.domain.repository.MediaStorageRepository
 import org.havenapp.neruppu.domain.transport.AlertTransport
@@ -52,6 +56,12 @@ abstract class TransportModule {
 
     @Binds
     @Singleton
+    abstract fun bindNtfyConfig(
+        impl: NtfyConfigStore
+    ): NtfyConfigRepository
+
+    @Binds
+    @Singleton
     @MatrixTransport
     abstract fun bindMatrixTransport(
         impl: MatrixAlertTransport
@@ -62,6 +72,13 @@ abstract class TransportModule {
     @TelegramTransport
     abstract fun bindTelegramTransport(
         impl: TelegramAlertTransport
+    ): AlertTransport
+
+    @Binds
+    @Singleton
+    @NtfyTransport
+    abstract fun bindNtfyTransport(
+        impl: NtfyAlertTransport
     ): AlertTransport
 
     @Binds

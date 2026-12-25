@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.havenapp.neruppu.domain.di.MatrixTransport
 import org.havenapp.neruppu.domain.repository.MatrixConfigRepository
+import org.havenapp.neruppu.domain.repository.NtfyConfigRepository
 import org.havenapp.neruppu.domain.repository.TelegramConfigRepository
 import org.havenapp.neruppu.domain.repository.AlertTargetRepository
 import org.havenapp.neruppu.domain.transport.AlertTransport
@@ -48,6 +49,7 @@ data class MatrixUiState(
 class MatrixSettingsViewModel @Inject constructor(
     private val configRepository: MatrixConfigRepository,
     private val telegramConfigRepository: TelegramConfigRepository,
+    private val ntfyConfigRepository: NtfyConfigRepository,
     private val alertTargetRepository: AlertTargetRepository,
     @MatrixTransport private val alertTransport: AlertTransport
 ) : ViewModel(), IntegrationConfigActions {
@@ -81,6 +83,7 @@ class MatrixSettingsViewModel @Inject constructor(
         _uiState.update { it.copy(isSaved = configRepository.isComplete) }
         if (configRepository.isComplete) {
             telegramConfigRepository.clear()
+            ntfyConfigRepository.clear()
             alertTargetRepository.setActiveTarget(AlertTarget.MATRIX)
         }
     }

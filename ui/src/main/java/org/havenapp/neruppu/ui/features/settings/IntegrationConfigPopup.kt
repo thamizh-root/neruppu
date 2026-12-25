@@ -21,7 +21,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
@@ -36,6 +38,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.havenapp.neruppu.core.ui.theme.*
+import org.havenapp.neruppu.domain.util.NtfyConfig
 
 data class TestStatus(
     val success: Boolean,
@@ -43,7 +46,7 @@ data class TestStatus(
 )
 
 enum class IntegrationType {
-    TELEGRAM, MATRIX
+    TELEGRAM, MATRIX, NTFY
 }
 
 data class IntegrationField(
@@ -51,7 +54,14 @@ data class IntegrationField(
     val placeholder: String,
     val value: String,
     val onValueChange: (String) -> Unit,
-    val isPassword: Boolean = false
+    val isPassword: Boolean = false,
+    val actionLabel: String? = null,
+    val onAction: (() -> Unit)? = null
+)
+
+data class NtfyPopupExtras(
+    val attachMedia: Boolean,
+    val onAttachMediaChange: (Boolean) -> Unit
 )
 
 interface IntegrationConfigUiState {
@@ -74,7 +84,8 @@ fun IntegrationConfigPopup(
     uiState: IntegrationConfigUiState,
     actions: IntegrationConfigActions,
     fields: List<IntegrationField>,
-    descriptionText: String
+    descriptionText: String,
+    ntfyExtras: NtfyPopupExtras? = null
 ) {
     if (!isVisible) return
 
@@ -85,32 +96,90 @@ fun IntegrationConfigPopup(
                 text = when (integrationType) {
                     IntegrationType.TELEGRAM -> "Telegram Alerts"
                     IntegrationType.MATRIX -> "Matrix Alerts"
+                    IntegrationType.NTFY -> "ntfy Alerts"
                 },
                 style = MaterialTheme.typography.headlineSmall,
                 color = TextPrimary
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 fields.forEach { field ->
-                    OutlinedTextField(
-                        value = field.value,
-                        onValueChange = field.onValueChange,
-                        label = { Text(field.label, color = TextSecondary) },
-                        placeholder = { Text(field.placeholder) },
-                        singleLine = true,
-                        visualTransformation = if (field.isPassword) PasswordVisualTransformation() else VisualTransformation.None,
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary,
-                            cursorColor = NeruppuOrange,
-                            focusedBorderColor = NeruppuOrange,
-                            unfocusedBorderColor = BorderTertiary,
-                            unfocusedContainerColor = Color.White,
-                            focusedContainerColor = Color.White
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = field.value,
+                            onValueChange = field.onValueChange,
+                            label = { Text(field.label, color = TextSecondary) },
+                            placeholder = { Text(field.placeholder) },
+                            singleLine = true,
+                            visualTransformation = if (field.isPassword) PasswordVisualTransformation() else VisualTransformation.None,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(8.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = TextPrimary,
+                                unfocusedTextColor = TextPrimary,
+                                cursorColor = NeruppuOrange,
+                                focusedBorderColor = NeruppuOrange,
+                                unfocusedBorderColor = BorderTertiary,
+                                unfocusedContainerColor = Color.White,
+                                focusedContainerColor = Color.White
+                            )
                         )
+                        if (field.actionLabel != null && field.onAction != null) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            OutlinedButton(
+                                onClick = field.onAction,
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, NeruppuOrange),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = NeruppuOrange)
+                            ) {
+                                Text(field.actionLabel, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+
+                if (integrationType == IntegrationType.NTFY && ntfyExtras != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Attach media",
+                                color = TextPrimary,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "Photo, video clip and audio",
+                                color = TextSecondary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Switch(
+                            checked = ntfyExtras.attachMedia,
+                            onCheckedChange = ntfyExtras.onAttachMediaChange,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = NeruppuOrange,
+                                uncheckedThumbColor = TextSecondary,
+                                uncheckedTrackColor = BackgroundSecondary,
+                                uncheckedBorderColor = BorderTertiary
+                            )
+                        )
+                    }
+                    Text(
+                        text = NtfyConfig.MEDIA_WARNING,
+                        color = NeruppuOrange,
+                        style = MaterialTheme.typography.bodySmall,
+                        lineHeight = 16.sp
                     )
                 }
 

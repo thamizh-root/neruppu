@@ -113,17 +113,20 @@ fun SettingsScreen(
     onSavePhotosToggle: (Boolean) -> Unit,
     telegramViewModel: TelegramSettingsViewModel = hiltViewModel(),
     matrixViewModel: MatrixSettingsViewModel = hiltViewModel(),
+    ntfyViewModel: NtfySettingsViewModel = hiltViewModel(),
     deletePasswordViewModel: DeletePasswordSettingsViewModel = hiltViewModel()
 ) {
 
     val telegramUiState by telegramViewModel.uiState.collectAsState()
     val matrixUiState by matrixViewModel.uiState.collectAsState()
+    val ntfyUiState by ntfyViewModel.uiState.collectAsState()
     val deletePasswordUiState by deletePasswordViewModel.uiState.collectAsState()
 
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showTelegramConfig by remember { mutableStateOf(false) }
     var showMatrixConfig by remember { mutableStateOf(false) }
+    var showNtfyConfig by remember { mutableStateOf(false) }
     var showSetupPasswordDialog by remember { mutableStateOf(false) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showRemovePasswordDialog by remember { mutableStateOf(false) }
@@ -178,6 +181,30 @@ fun SettingsScreen(
             placeholder = "syt_...",
             value = matrixUiState.accessToken,
             onValueChange = matrixViewModel::onTokenChange,
+            isPassword = true
+        )
+    )
+
+    val ntfyFields = listOf(
+        IntegrationField(
+            label = "Server URL",
+            placeholder = "https://ntfy.sh",
+            value = ntfyUiState.serverUrl,
+            onValueChange = ntfyViewModel::onServerUrlChange
+        ),
+        IntegrationField(
+            label = "Topic",
+            placeholder = "my-topic",
+            value = ntfyUiState.topic,
+            onValueChange = ntfyViewModel::onTopicChange,
+            actionLabel = "Generate",
+            onAction = ntfyViewModel::generateTopic
+        ),
+        IntegrationField(
+            label = "Access Token (optional)",
+            placeholder = "tk_...",
+            value = ntfyUiState.accessToken,
+            onValueChange = ntfyViewModel::onTokenChange,
             isPassword = true
         )
     )
@@ -289,6 +316,12 @@ fun SettingsScreen(
                         label = "Matrix Alerts",
                         isConfigured = matrixUiState.isSaved,
                         onClick = { showMatrixConfig = true }
+                    )
+                    IntegrationSettingRow(
+                        icon = Icons.Default.Notifications,
+                        label = "ntfy Alerts",
+                        isConfigured = ntfyUiState.isSaved,
+                        onClick = { showNtfyConfig = true }
                     )
                 }
             }
@@ -412,6 +445,20 @@ fun SettingsScreen(
         actions = matrixViewModel,
         fields = matrixFields,
         descriptionText = "Provide Matrix credentials to receive real-time alerts on other devices."
+    )
+
+    IntegrationConfigPopup(
+        integrationType = IntegrationType.NTFY,
+        isVisible = showNtfyConfig,
+        onDismiss = { showNtfyConfig = false },
+        uiState = ntfyUiState,
+        actions = ntfyViewModel,
+        fields = ntfyFields,
+        descriptionText = "Configure an ntfy server and topic to receive alerts. Subscribe to the same topic in the ntfy app or any compatible client.",
+        ntfyExtras = NtfyPopupExtras(
+            attachMedia = ntfyUiState.attachMedia,
+            onAttachMediaChange = ntfyViewModel::onAttachMediaChange
+        )
     )
 }
 

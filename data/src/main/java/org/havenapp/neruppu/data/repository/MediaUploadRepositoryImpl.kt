@@ -24,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.havenapp.neruppu.data.worker.MediaUploadWorker
 import org.havenapp.neruppu.domain.di.MatrixTransport
+import org.havenapp.neruppu.domain.di.NtfyTransport
 import org.havenapp.neruppu.domain.di.TelegramTransport
 import org.havenapp.neruppu.domain.model.AlertPayload
 import org.havenapp.neruppu.domain.model.AlertTarget
@@ -44,7 +45,8 @@ class MediaUploadRepositoryImpl @Inject constructor(
     private val sensorRepository: SensorRepository,
     private val alertTargetRepository: AlertTargetRepository,
     @TelegramTransport private val telegramTransport: AlertTransport,
-    @MatrixTransport private val matrixTransport: AlertTransport
+    @MatrixTransport private val matrixTransport: AlertTransport,
+    @NtfyTransport private val ntfyTransport: AlertTransport
 ) : MediaUploadRepository {
 
     override suspend fun enqueueUpload(eventId: Long) {
@@ -71,6 +73,7 @@ class MediaUploadRepositoryImpl @Inject constructor(
             val transport = when (target) {
                 AlertTarget.TELEGRAM -> telegramTransport
                 AlertTarget.MATRIX -> matrixTransport
+                AlertTarget.NTFY -> ntfyTransport
                 AlertTarget.NONE -> null
             }
 
@@ -79,6 +82,34 @@ class MediaUploadRepositoryImpl @Inject constructor(
             }
 
             var uploadSucceeded = true
+            if (target == AlertTarget.NTFY && !transport.attachesMedia) {
+                val payload = AlertPayload.TextAlert(
+                    sensorType = event.sensorType,
+                    message = event.description,
+                    timestamp = event.timestamp.toEpochMilli()
+                )
+                val result = transport.send(payload)
+                if (result.isFailure) {
+                    hasFailure = true
+                    val error = result.exceptionOrNull()?.message ?: "Unknown error"
+                    sensorRepository.updateEventUploadStatus(
+                        eventId = event.id,
+                        status = UploadStatus.FAILED,
+                        target = target.name,
+                        uploadedAt = null,
+                        failureReason = "Text upload failed: $error"
+                    )
+                } else {
+                    sensorRepository.updateEventUploadStatus(
+                        eventId = event.id,
+                        status = UploadStatus.UPLOADED,
+                        target = target.name,
+                        uploadedAt = System.currentTimeMillis(),
+                        failureReason = null
+                    )
+                }
+                return@forEach
+            }
 
             // Upload image first (if present)
             if (event.mediaUri != null) {
@@ -119,7 +150,7 @@ class MediaUploadRepositoryImpl @Inject constructor(
                             uploadedAt = null,
                             failureReason = "Image upload failed: $error"
                         )
-                    } else {
+                    } else if (target != AlertTarget.NTFY) {
                         deleteMediaFile(mediaUri)
                     }
                 }
@@ -164,7 +195,7 @@ class MediaUploadRepositoryImpl @Inject constructor(
                             uploadedAt = null,
                             failureReason = "Audio upload failed: $error"
                         )
-                    } else {
+                    } else if (target != AlertTarget.NTFY) {
                         deleteMediaFile(audioUri)
                     }
                 }
@@ -177,7 +208,19 @@ class MediaUploadRepositoryImpl @Inject constructor(
                     message = event.description,
                     timestamp = event.timestamp.toEpochMilli()
                 )
-                transport.send(payload)
+                val result = transport.send(payload)
+                if (target == AlertTarget.NTFY && result.isFailure) {
+                    hasFailure = true
+                    uploadSucceeded = false
+                    val error = result.exceptionOrNull()?.message ?: "Unknown error"
+                    sensorRepository.updateEventUploadStatus(
+                        eventId = event.id,
+                        status = UploadStatus.FAILED,
+                        target = target.name,
+                        uploadedAt = null,
+                        failureReason = "Text upload failed: $error"
+                    )
+                }
             }
 
             // Mark as uploaded if all succeeded
