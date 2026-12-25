@@ -45,5 +45,7 @@ enum class SensorType {
     WIFI,
     BAROMETER,
     POWER,
-    CAMERA_MOTION
+    CAMERA_MOTION,
+    BATTERY,
+    HEARTBEAT
 }

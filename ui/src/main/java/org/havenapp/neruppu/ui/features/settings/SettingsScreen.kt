@@ -37,9 +37,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
+import androidx.compose.material.icons.filled.BatteryAlert
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.Message
@@ -97,6 +99,7 @@ import org.havenapp.neruppu.core.ui.theme.NeruppuRed
 import org.havenapp.neruppu.core.ui.theme.NeruppuTheme
 import org.havenapp.neruppu.core.ui.theme.TextPrimary
 import org.havenapp.neruppu.core.ui.theme.TextSecondary
+import org.havenapp.neruppu.domain.util.HeartbeatInterval
 import org.havenapp.neruppu.ui.components.ScreenHeader
 
 @Composable
@@ -123,6 +126,12 @@ fun SettingsScreen(
     onWifiToggle: (Boolean) -> Unit = {},
     chargerEnabled: Boolean = true,
     onChargerToggle: (Boolean) -> Unit = {},
+    lowBatteryEnabled: Boolean = true,
+    onLowBatteryToggle: (Boolean) -> Unit = {},
+    heartbeatEnabled: Boolean = false,
+    onHeartbeatToggle: (Boolean) -> Unit = {},
+    heartbeatIntervalMinutes: Int = HeartbeatInterval.DEFAULT_MINUTES,
+    onHeartbeatIntervalChange: (Int) -> Unit = {},
     alertCooldownSeconds: Int = 30,
     onAlertCooldownChange: (Int) -> Unit = {},
     telegramViewModel: TelegramSettingsViewModel = hiltViewModel(),
@@ -355,7 +364,7 @@ fun SettingsScreen(
                     SettingRow(
                         icon = Icons.AutoMirrored.Filled.DirectionsRun,
                         label = "Accelerometer",
-                        subLabel = "Physical and significant motion detection",
+                        subLabel = "Detects when the phone is moved",
                         checked = accelerometerEnabled,
                         onCheckedChange = onAccelerometerToggle
                     )
@@ -380,6 +389,66 @@ fun SettingsScreen(
                         checked = chargerEnabled,
                         onCheckedChange = onChargerToggle
                     )
+                    SettingRow(
+                        icon = Icons.Default.BatteryAlert,
+                        label = "Low battery",
+                        subLabel = "Alert at 20%, 10% and 5%",
+                        checked = lowBatteryEnabled,
+                        onCheckedChange = onLowBatteryToggle
+                    )
+                    SettingRow(
+                        icon = Icons.Default.Favorite,
+                        label = "Heartbeat",
+                        subLabel = "Periodic alert while monitoring",
+                        checked = heartbeatEnabled,
+                        onCheckedChange = onHeartbeatToggle
+                    )
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp)
+                        .background(BackgroundSecondary, RoundedCornerShape(12.dp))
+                        .border(0.5.dp, BorderTertiary, RoundedCornerShape(12.dp))
+                        .padding(12.dp)
+                ) {
+                    Text(
+                        text = "Heartbeat interval",
+                        color = TextPrimary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = "How often Neruppu confirms it is still running",
+                        color = TextSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        HeartbeatInterval.OPTIONS_MINUTES.forEach { value ->
+                            val selected = heartbeatIntervalMinutes == value
+                            Surface(
+                                onClick = { onHeartbeatIntervalChange(value) },
+                                shape = RoundedCornerShape(18.dp),
+                                color = if (selected) NeruppuOrange else Color.Transparent,
+                                border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, BorderTertiary),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = HeartbeatInterval.label(value),
+                                    color = if (selected) Color.White else TextSecondary,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(vertical = 8.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

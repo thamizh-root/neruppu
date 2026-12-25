@@ -272,6 +272,8 @@ fun EventItem(event: Event) {
         SensorType.ACCELEROMETER -> NeruppuGreen to Icons.AutoMirrored.Filled.DirectionsRun
         SensorType.WIFI -> NeruppuBlue to Icons.Default.WifiOff
         SensorType.POWER -> NeruppuAmber to Icons.Default.PowerOff
+        SensorType.BATTERY -> NeruppuRed to Icons.Default.BatteryAlert
+        SensorType.HEARTBEAT -> NeruppuGreen to Icons.Default.Favorite
         else -> NeruppuGreen to Icons.Default.OpenWith
     }
 
@@ -314,6 +316,8 @@ fun EventItem(event: Event) {
                         SensorType.ACCELEROMETER -> "Accelerometer motion"
                         SensorType.WIFI -> "Wi-Fi disconnected"
                         SensorType.POWER -> "Charger disconnected"
+                        SensorType.BATTERY -> "Low battery"
+                        SensorType.HEARTBEAT -> "Heartbeat"
                         else -> event.sensorType.name
                     },
                     color = TextPrimary,
@@ -393,6 +397,8 @@ fun EventItem(event: Event) {
                 SensorType.ACCELEROMETER -> "Physical movement detected by accelerometer."
                 SensorType.WIFI -> "Wi-Fi connection was lost while monitoring."
                 SensorType.POWER -> "Charger was disconnected while monitoring."
+                SensorType.BATTERY -> "Battery level dropped below a configured threshold."
+                SensorType.HEARTBEAT -> "Periodic check that Neruppu is still running."
                 else -> "Sensor trigger event."
             }
             Text(detailMeta, color = TextSecondary, style = MaterialTheme.typography.bodySmall)

@@ -50,6 +50,7 @@ import org.havenapp.neruppu.core.ui.theme.NeruppuOrange
 import org.havenapp.neruppu.core.ui.theme.NeruppuTheme
 import org.havenapp.neruppu.core.ui.theme.TextPrimary
 import org.havenapp.neruppu.core.ui.theme.TextSecondary
+import org.havenapp.neruppu.domain.util.HeartbeatInterval
 import org.havenapp.neruppu.service.MonitoringService
 import org.havenapp.neruppu.ui.features.dashboard.DashboardScreen
 import org.havenapp.neruppu.ui.features.logs.LogsScreen
@@ -198,6 +199,11 @@ class MainActivity : ComponentActivity() {
         var accelerometerEnabled by remember { mutableStateOf(prefs.getBoolean("accelerometer_enabled", true)) }
         var wifiEnabled by remember { mutableStateOf(prefs.getBoolean("wifi_enabled", true)) }
         var chargerEnabled by remember { mutableStateOf(prefs.getBoolean("charger_enabled", true)) }
+        var lowBatteryEnabled by remember { mutableStateOf(prefs.getBoolean("low_battery_enabled", true)) }
+        var heartbeatEnabled by remember { mutableStateOf(prefs.getBoolean("heartbeat_enabled", false)) }
+        var heartbeatIntervalMinutes by remember {
+            mutableIntStateOf(prefs.getInt("heartbeat_interval_minutes", HeartbeatInterval.DEFAULT_MINUTES))
+        }
         var alertCooldownSeconds by remember { mutableIntStateOf(prefs.getInt("alert_cooldown_seconds", 30)) }
         var useFrontCamera by remember { mutableStateOf(prefs.getBoolean("use_front_camera", false)) }
 
@@ -363,6 +369,21 @@ class MainActivity : ComponentActivity() {
                             onChargerToggle = {
                                 chargerEnabled = it
                                 prefs.edit().putBoolean("charger_enabled", it).apply()
+                            },
+                            lowBatteryEnabled = lowBatteryEnabled,
+                            onLowBatteryToggle = {
+                                lowBatteryEnabled = it
+                                prefs.edit().putBoolean("low_battery_enabled", it).apply()
+                            },
+                            heartbeatEnabled = heartbeatEnabled,
+                            onHeartbeatToggle = {
+                                heartbeatEnabled = it
+                                prefs.edit().putBoolean("heartbeat_enabled", it).apply()
+                            },
+                            heartbeatIntervalMinutes = heartbeatIntervalMinutes,
+                            onHeartbeatIntervalChange = {
+                                heartbeatIntervalMinutes = it
+                                prefs.edit().putInt("heartbeat_interval_minutes", it).apply()
                             },
                             alertCooldownSeconds = alertCooldownSeconds,
                             onAlertCooldownChange = {
