@@ -27,6 +27,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -112,25 +114,7 @@ fun IntegrationConfigPopup(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 fields.forEach { field ->
-                    OutlinedTextField(
-                        value = field.value,
-                        onValueChange = field.onValueChange,
-                        label = { Text(field.label, color = TextSecondary) },
-                        placeholder = { Text(field.placeholder) },
-                        singleLine = true,
-                        visualTransformation = if (field.isPassword) PasswordVisualTransformation() else VisualTransformation.None,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary,
-                            cursorColor = NeruppuOrange,
-                            focusedBorderColor = NeruppuOrange,
-                            unfocusedBorderColor = BorderTertiary,
-                            unfocusedContainerColor = Color.White,
-                            focusedContainerColor = Color.White
-                        )
-                    )
+                    IntegrationFieldInput(field)
                 }
 
                 if (integrationType == IntegrationType.NTFY && ntfyExtras != null) {
@@ -298,5 +282,48 @@ fun IntegrationConfigPopup(
         },
         containerColor = Color.White,
         shape = RoundedCornerShape(16.dp)
+    )
+}
+
+@Composable
+private fun IntegrationFieldInput(field: IntegrationField) {
+    val isVisibleState = remember(field.label) { mutableStateOf(true) }
+    val isVisible = if (field.isPassword) isVisibleState.value else true
+
+    OutlinedTextField(
+        value = field.value,
+        onValueChange = field.onValueChange,
+        label = { Text(field.label, color = TextSecondary) },
+        placeholder = { Text(field.placeholder) },
+        singleLine = true,
+        visualTransformation = if (field.isPassword && !isVisible) {
+            PasswordVisualTransformation()
+        } else {
+            VisualTransformation.None
+        },
+        trailingIcon = if (field.isPassword) {
+            {
+                IconButton(onClick = { isVisibleState.value = !isVisibleState.value }) {
+                    Icon(
+                        imageVector = if (isVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                        contentDescription = if (isVisible) "Hide token" else "Show token",
+                        tint = TextSecondary
+                    )
+                }
+            }
+        } else {
+            null
+        },
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(8.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = TextPrimary,
+            unfocusedTextColor = TextPrimary,
+            cursorColor = NeruppuOrange,
+            focusedBorderColor = NeruppuOrange,
+            unfocusedBorderColor = BorderTertiary,
+            unfocusedContainerColor = Color.White,
+            focusedContainerColor = Color.White
+        )
     )
 }
