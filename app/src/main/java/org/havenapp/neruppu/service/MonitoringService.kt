@@ -51,6 +51,7 @@ import org.havenapp.neruppu.domain.model.Event
 import org.havenapp.neruppu.domain.model.SensorType
 import org.havenapp.neruppu.domain.model.SensorEvent
 import org.havenapp.neruppu.domain.model.AlertTarget
+import org.havenapp.neruppu.domain.util.PhotoCaptureScope
 import org.havenapp.neruppu.domain.repository.AlertTargetRepository
 import org.havenapp.neruppu.domain.repository.MediaUploadRepository
 import org.havenapp.neruppu.domain.repository.SensorRepository
@@ -134,7 +135,7 @@ class MonitoringService : LifecycleService() {
                     updatePrefValues()
                     startMonitoring()
                 }
-                "audio_threshold", "save_photos" -> {
+                "audio_threshold", "save_photos", "save_photos_scope" -> {
                     Log.d("MonitoringService", "Prefs changed ($key), updating values...")
                     updatePrefValues()
                     if (key == "audio_threshold") startMicrophoneMonitoring()
@@ -144,6 +145,7 @@ class MonitoringService : LifecycleService() {
     }
 
     private var savePhotosPref = true
+    private var photoCaptureScopePref = PhotoCaptureScope.DEFAULT
     private var sensitivityPref = 15f
     private var useFrontCameraPref = false
     private var audioThresholdPref = 200f
@@ -151,6 +153,9 @@ class MonitoringService : LifecycleService() {
     private fun updatePrefValues() {
         val prefs = getSharedPreferences("neruppu_prefs", MODE_PRIVATE)
         savePhotosPref = prefs.getBoolean("save_photos", true)
+        photoCaptureScopePref = PhotoCaptureScope.normalize(
+            prefs.getString(PhotoCaptureScope.PREF_KEY, PhotoCaptureScope.DEFAULT)
+        )
         sensitivityPref = prefs.getFloat("motion_sensitivity", 15f)
         useFrontCameraPref = prefs.getBoolean("use_front_camera", false)
         audioThresholdPref = prefs.getFloat("audio_threshold", 200f)
@@ -569,7 +574,10 @@ class MonitoringService : LifecycleService() {
         Log.i("MonitoringService", ">>> TRIGGERING EVENT: $type - $description")
         
         // 1. Capture photo bytes if possible
-        val imageBytes: ByteArray? = if (savePhotosPref) {
+        val shouldCapturePhoto = savePhotosPref && (
+            photoCaptureScopePref == PhotoCaptureScope.ALL_EVENTS || type == SensorType.CAMERA_MOTION
+        )
+        val imageBytes: ByteArray? = if (shouldCapturePhoto) {
             try {
                 Log.d("MonitoringService", "Attempting to capture photo for event...")
                 val uri = cameraManager.capturePhoto()
