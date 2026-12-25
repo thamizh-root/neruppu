@@ -33,7 +33,6 @@ import org.havenapp.neruppu.domain.repository.AlertTargetRepository
 import org.havenapp.neruppu.domain.transport.AlertTransport
 import org.havenapp.neruppu.domain.model.AlertPayload
 import org.havenapp.neruppu.domain.model.SensorType
-import org.havenapp.neruppu.domain.model.AlertTarget
 import javax.inject.Inject
 
 data class MatrixUiState(
@@ -48,9 +47,6 @@ data class MatrixUiState(
 @HiltViewModel
 class MatrixSettingsViewModel @Inject constructor(
     private val configRepository: MatrixConfigRepository,
-    private val telegramConfigRepository: TelegramConfigRepository,
-    private val ntfyConfigRepository: NtfyConfigRepository,
-    private val alertTargetRepository: AlertTargetRepository,
     @MatrixTransport private val alertTransport: AlertTransport
 ) : ViewModel(), IntegrationConfigActions {
 
@@ -81,11 +77,6 @@ class MatrixSettingsViewModel @Inject constructor(
         configRepository.roomId = _uiState.value.roomId
         configRepository.accessToken = _uiState.value.accessToken
         _uiState.update { it.copy(isSaved = configRepository.isComplete) }
-        if (configRepository.isComplete) {
-            telegramConfigRepository.clear()
-            ntfyConfigRepository.clear()
-            alertTargetRepository.setActiveTarget(AlertTarget.MATRIX)
-        }
         return configRepository.isComplete
     }
 

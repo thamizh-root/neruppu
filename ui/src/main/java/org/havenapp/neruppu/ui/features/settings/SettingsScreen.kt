@@ -66,6 +66,8 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -98,6 +100,7 @@ import org.havenapp.neruppu.core.ui.theme.NeruppuRed
 import org.havenapp.neruppu.core.ui.theme.NeruppuTheme
 import org.havenapp.neruppu.core.ui.theme.TextPrimary
 import org.havenapp.neruppu.core.ui.theme.TextSecondary
+import org.havenapp.neruppu.domain.model.AlertTarget
 import org.havenapp.neruppu.ui.components.ScreenHeader
 
 @Composable
@@ -119,12 +122,14 @@ fun SettingsScreen(
     telegramViewModel: TelegramSettingsViewModel = hiltViewModel(),
     matrixViewModel: MatrixSettingsViewModel = hiltViewModel(),
     ntfyViewModel: NtfySettingsViewModel = hiltViewModel(),
+    integrationsViewModel: IntegrationsViewModel = hiltViewModel(),
     deletePasswordViewModel: DeletePasswordSettingsViewModel = hiltViewModel()
 ) {
 
     val telegramUiState by telegramViewModel.uiState.collectAsState()
     val matrixUiState by matrixViewModel.uiState.collectAsState()
     val ntfyUiState by ntfyViewModel.uiState.collectAsState()
+    val activeTarget by integrationsViewModel.activeTarget.collectAsState()
     val deletePasswordUiState by deletePasswordViewModel.uiState.collectAsState()
 
     val context = LocalContext.current
@@ -313,18 +318,24 @@ fun SettingsScreen(
                         icon = Icons.Default.Send,
                         label = "Telegram Alerts",
                         isConfigured = telegramUiState.isSaved,
+                        isActive = activeTarget == AlertTarget.TELEGRAM,
+                        onActiveChange = { integrationsViewModel.setIntegrationActive(AlertTarget.TELEGRAM, it) },
                         onClick = { showTelegramConfig = true }
                     )
                     IntegrationSettingRow(
                         icon = Icons.Default.Message,
                         label = "Matrix Alerts",
                         isConfigured = matrixUiState.isSaved,
+                        isActive = activeTarget == AlertTarget.MATRIX,
+                        onActiveChange = { integrationsViewModel.setIntegrationActive(AlertTarget.MATRIX, it) },
                         onClick = { showMatrixConfig = true }
                     )
                     IntegrationSettingRow(
                         icon = Icons.Default.Notifications,
                         label = "ntfy Alerts",
                         isConfigured = ntfyUiState.isSaved,
+                        isActive = activeTarget == AlertTarget.NTFY,
+                        onActiveChange = { integrationsViewModel.setIntegrationActive(AlertTarget.NTFY, it) },
                         onClick = { showNtfyConfig = true }
                     )
                 }
@@ -474,12 +485,7 @@ fun SettingsScreen(
             canCopyTopic = ntfyUiState.topic.isNotBlank()
         ),
         showMockMessage = false,
-        testButtonLabel = "Send test notification",
-        onActivate = {
-            ntfyViewModel.activate()
-            showNtfyConfig = false
-            Toast.makeText(context, "ntfy activated", Toast.LENGTH_SHORT).show()
-        }
+        testButtonLabel = "Send test notification"
     )
 }
 
@@ -644,6 +650,8 @@ fun IntegrationSettingRow(
     icon: ImageVector,
     label: String,
     isConfigured: Boolean,
+    isActive: Boolean = false,
+    onActiveChange: (Boolean) -> Unit = {},
     onClick: () -> Unit
 ) {
     Row(
@@ -665,11 +673,30 @@ fun IntegrationSettingRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(label, color = TextPrimary, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             Text(
-                if (isConfigured) "Configured" else "Not configured",
-                color = if (isConfigured) NeruppuGreen else TextSecondary,
+                when {
+                    !isConfigured -> "Not configured"
+                    isActive -> "Active"
+                    else -> "Configured · Inactive"
+                },
+                color = if (isActive) NeruppuGreen else TextSecondary,
                 style = MaterialTheme.typography.bodySmall
             )
         }
+        Switch(
+            checked = isActive,
+            onCheckedChange = onActiveChange,
+            enabled = isConfigured,
+            modifier = Modifier.scale(0.8f),
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = NeruppuOrange,
+                uncheckedThumbColor = TextSecondary,
+                uncheckedTrackColor = BackgroundSecondary,
+                uncheckedBorderColor = BorderTertiary,
+                disabledCheckedTrackColor = NeruppuOrange.copy(alpha = 0.4f)
+            )
+        )
+        Spacer(modifier = Modifier.width(4.dp))
         Icon(
             Icons.Default.ChevronRight,
             contentDescription = null,

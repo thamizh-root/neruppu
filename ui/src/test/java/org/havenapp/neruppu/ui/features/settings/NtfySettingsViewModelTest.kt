@@ -21,18 +21,13 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.havenapp.neruppu.domain.model.AlertPayload
-import org.havenapp.neruppu.domain.model.AlertTarget
-import org.havenapp.neruppu.domain.repository.AlertTargetRepository
-import org.havenapp.neruppu.domain.repository.MatrixConfigRepository
 import org.havenapp.neruppu.domain.repository.NtfyConfigRepository
-import org.havenapp.neruppu.domain.repository.TelegramConfigRepository
 import org.havenapp.neruppu.domain.transport.AlertTransport
 import org.havenapp.neruppu.domain.util.NtfyConfig
 import org.junit.After
@@ -46,9 +41,6 @@ import org.junit.Test
 class NtfySettingsViewModelTest {
     private val testDispatcher = UnconfinedTestDispatcher()
     private val configRepository = TestNtfyConfigRepository()
-    private val telegramConfigRepository = mockk<TelegramConfigRepository>(relaxed = true)
-    private val matrixConfigRepository = mockk<MatrixConfigRepository>(relaxed = true)
-    private val alertTargetRepository = mockk<AlertTargetRepository>(relaxed = true)
     private val alertTransport = mockk<AlertTransport>()
 
     private lateinit var viewModel: NtfySettingsViewModel
@@ -59,9 +51,6 @@ class NtfySettingsViewModelTest {
         every { alertTransport.attachesMedia } returns false
         viewModel = NtfySettingsViewModel(
             configRepository = configRepository,
-            telegramConfigRepository = telegramConfigRepository,
-            matrixConfigRepository = matrixConfigRepository,
-            alertTargetRepository = alertTargetRepository,
             alertTransport = alertTransport
         )
     }
@@ -86,44 +75,25 @@ class NtfySettingsViewModelTest {
         assertTrue(configRepository.attachMedia)
         assertTrue(viewModel.uiState.value.isSaved)
         assertEquals("https://ntfy.example.com", viewModel.uiState.value.serverUrl)
-        verify(exactly = 0) { telegramConfigRepository.clear() }
-        verify(exactly = 0) { matrixConfigRepository.clear() }
-        verify(exactly = 0) { alertTargetRepository.setActiveTarget(any()) }
     }
 
     @Test
-    fun `TC-NTFY-VM-06 activate clears other targets and selects NTFY`() {
-        viewModel.onTopicChange("my-topic_123")
-        assertTrue(viewModel.saveConfig())
-
-        viewModel.activate()
-
-        verify { telegramConfigRepository.clear() }
-        verify { matrixConfigRepository.clear() }
-        verify { alertTargetRepository.setActiveTarget(AlertTarget.NTFY) }
-    }
-
-    @Test
-    fun `TC-NTFY-VM-02 invalid server or topic does not save or clear targets`() {
+    fun `TC-NTFY-VM-02 invalid server or topic does not save`() {
         viewModel.onServerUrlChange("http://ntfy.sh")
         viewModel.onTopicChange("valid-topic")
 
-        viewModel.saveConfig()
+        assertFalse(viewModel.saveConfig())
 
         assertFalse(viewModel.uiState.value.isSaved)
         assertEquals(false, viewModel.uiState.value.testStatus?.success)
         assertTrue(viewModel.uiState.value.testStatus?.error?.contains("HTTPS") == true)
-        verify(exactly = 0) { telegramConfigRepository.clear() }
-        verify(exactly = 0) { matrixConfigRepository.clear() }
-        verify(exactly = 0) { alertTargetRepository.setActiveTarget(any()) }
 
         viewModel.onServerUrlChange("https://ntfy.sh")
         viewModel.onTopicChange("bad topic")
-        viewModel.saveConfig()
+        assertFalse(viewModel.saveConfig())
 
         assertFalse(viewModel.uiState.value.isSaved)
         assertTrue(viewModel.uiState.value.testStatus?.error?.contains("Topic") == true)
-        verify(exactly = 0) { alertTargetRepository.setActiveTarget(any()) }
     }
 
     @Test

@@ -22,6 +22,9 @@ import android.util.Log
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.havenapp.neruppu.domain.model.AlertTarget
 import org.havenapp.neruppu.domain.repository.AlertTargetRepository
 import javax.inject.Inject
@@ -45,25 +48,32 @@ class AlertTargetStore @Inject constructor(
         )
     }
 
+    private val activeTargetState = MutableStateFlow(readStoredTarget())
+    override val activeTargetFlow: StateFlow<AlertTarget> = activeTargetState.asStateFlow()
+
     override val activeTarget: AlertTarget
-        get() {
-            val value = prefs.getString(KEY_TARGET, "NONE") ?: "NONE"
-            return when (value) {
-                "TELEGRAM" -> AlertTarget.TELEGRAM
-                "MATRIX" -> AlertTarget.MATRIX
-                "NTFY" -> AlertTarget.NTFY
-                else -> AlertTarget.NONE
-            }
-        }
+        get() = activeTargetState.value
 
     override fun setActiveTarget(target: AlertTarget) {
+        activeTargetState.value = target
         prefs.edit().putString(KEY_TARGET, target.name).apply()
         Log.d("AlertTargetStore", "Active target set to: $target")
     }
 
     override fun clearActiveTarget() {
+        activeTargetState.value = AlertTarget.NONE
         prefs.edit().remove(KEY_TARGET).apply()
         Log.d("AlertTargetStore", "Active target cleared")
+    }
+
+    private fun readStoredTarget(): AlertTarget {
+        val value = prefs.getString(KEY_TARGET, "NONE") ?: "NONE"
+        return when (value) {
+            "TELEGRAM" -> AlertTarget.TELEGRAM
+            "MATRIX" -> AlertTarget.MATRIX
+            "NTFY" -> AlertTarget.NTFY
+            else -> AlertTarget.NONE
+        }
     }
 
     companion object {

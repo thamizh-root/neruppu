@@ -61,24 +61,18 @@ class SettingsScreenTest {
                     onSavePhotosToggle = {},
                     telegramViewModel = TelegramSettingsViewModel(
                         configRepository = FakeTelegramConfigRepository(),
-                        matrixConfigRepository = FakeMatrixConfigRepository(),
-                        ntfyConfigRepository = FakeNtfyConfigRepository(),
-                        alertTargetRepository = FakeAlertTargetRepository(),
                         alertTransport = FakeAlertTransport()
                     ),
                     matrixViewModel = MatrixSettingsViewModel(
                         configRepository = FakeMatrixConfigRepository(),
-                        telegramConfigRepository = FakeTelegramConfigRepository(),
-                        ntfyConfigRepository = FakeNtfyConfigRepository(),
-                        alertTargetRepository = FakeAlertTargetRepository(),
                         alertTransport = FakeAlertTransport()
                     ),
                     ntfyViewModel = NtfySettingsViewModel(
                         configRepository = FakeNtfyConfigRepository(),
-                        telegramConfigRepository = FakeTelegramConfigRepository(),
-                        matrixConfigRepository = FakeMatrixConfigRepository(),
-                        alertTargetRepository = FakeAlertTargetRepository(),
                         alertTransport = FakeAlertTransport()
+                    ),
+                    integrationsViewModel = IntegrationsViewModel(
+                        alertTargetRepository = FakeAlertTargetRepository()
                     ),
                     deletePasswordViewModel = DeletePasswordSettingsViewModel(
                         deletePasswordRepository = FakeDeletePasswordRepository()
@@ -111,24 +105,18 @@ class SettingsScreenTest {
                     onSavePhotosToggle = {},
                     telegramViewModel = TelegramSettingsViewModel(
                         configRepository = FakeTelegramConfigRepository(),
-                        matrixConfigRepository = FakeMatrixConfigRepository(),
-                        ntfyConfigRepository = FakeNtfyConfigRepository(),
-                        alertTargetRepository = FakeAlertTargetRepository(),
                         alertTransport = FakeAlertTransport()
                     ),
                     matrixViewModel = MatrixSettingsViewModel(
                         configRepository = FakeMatrixConfigRepository(),
-                        telegramConfigRepository = FakeTelegramConfigRepository(),
-                        ntfyConfigRepository = FakeNtfyConfigRepository(),
-                        alertTargetRepository = FakeAlertTargetRepository(),
                         alertTransport = FakeAlertTransport()
                     ),
                     ntfyViewModel = NtfySettingsViewModel(
                         configRepository = FakeNtfyConfigRepository(),
-                        telegramConfigRepository = FakeTelegramConfigRepository(),
-                        matrixConfigRepository = FakeMatrixConfigRepository(),
-                        alertTargetRepository = FakeAlertTargetRepository(),
                         alertTransport = FakeAlertTransport()
+                    ),
+                    integrationsViewModel = IntegrationsViewModel(
+                        alertTargetRepository = FakeAlertTargetRepository()
                     ),
                     deletePasswordViewModel = DeletePasswordSettingsViewModel(
                         deletePasswordRepository = FakeDeletePasswordRepository()

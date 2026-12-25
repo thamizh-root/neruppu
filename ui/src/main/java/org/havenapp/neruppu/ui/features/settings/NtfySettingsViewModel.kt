@@ -27,12 +27,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.havenapp.neruppu.domain.di.NtfyTransport
 import org.havenapp.neruppu.domain.model.AlertPayload
-import org.havenapp.neruppu.domain.model.AlertTarget
 import org.havenapp.neruppu.domain.model.SensorType
-import org.havenapp.neruppu.domain.repository.AlertTargetRepository
-import org.havenapp.neruppu.domain.repository.MatrixConfigRepository
 import org.havenapp.neruppu.domain.repository.NtfyConfigRepository
-import org.havenapp.neruppu.domain.repository.TelegramConfigRepository
 import org.havenapp.neruppu.domain.transport.AlertTransport
 import org.havenapp.neruppu.domain.util.NtfyConfig
 import org.havenapp.neruppu.domain.util.NtfyTopicGenerator
@@ -51,9 +47,6 @@ data class NtfyUiState(
 @HiltViewModel
 class NtfySettingsViewModel @Inject constructor(
     private val configRepository: NtfyConfigRepository,
-    private val telegramConfigRepository: TelegramConfigRepository,
-    private val matrixConfigRepository: MatrixConfigRepository,
-    private val alertTargetRepository: AlertTargetRepository,
     @NtfyTransport private val alertTransport: AlertTransport
 ) : ViewModel(), IntegrationConfigActions {
 
@@ -129,13 +122,6 @@ class NtfySettingsViewModel @Inject constructor(
             )
         }
         return complete
-    }
-
-    fun activate() {
-        if (!configRepository.isComplete) return
-        telegramConfigRepository.clear()
-        matrixConfigRepository.clear()
-        alertTargetRepository.setActiveTarget(AlertTarget.NTFY)
     }
 
     override fun testConnection() {
