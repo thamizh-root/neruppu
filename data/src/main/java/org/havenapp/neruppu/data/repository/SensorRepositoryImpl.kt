@@ -33,6 +33,8 @@ import org.havenapp.neruppu.data.local.dao.EventDao
 import org.havenapp.neruppu.data.local.entity.toDomain
 import org.havenapp.neruppu.data.local.entity.toEntity
 import org.havenapp.neruppu.domain.model.Event
+import org.havenapp.neruppu.domain.model.EvidenceItem
+import org.havenapp.neruppu.domain.model.EvidenceKind
 import org.havenapp.neruppu.domain.model.UploadStatus
 import org.havenapp.neruppu.domain.repository.SensorRepository
 import java.io.File
@@ -53,6 +55,44 @@ class SensorRepositoryImpl(
         }
     }
 
+    override fun getEvidence(filter: String): Flow<List<EvidenceItem>> =
+        eventDao.observeEvidenceEvents().map { entities ->
+            entities.flatMap { entity ->
+                buildList {
+                    entity.mediaUri?.let { uri ->
+                        add(
+                            EvidenceItem(
+                                eventId = entity.id,
+                                kind = EvidenceKind.PHOTO,
+                                uri = uri,
+                                timestamp = entity.timestamp,
+                                sensorType = entity.sensorType,
+                                description = entity.description
+                            )
+                        )
+                    }
+                    entity.videoUri?.let { uri ->
+                        add(
+                            EvidenceItem(
+                                eventId = entity.id,
+                                kind = EvidenceKind.VIDEO,
+                                uri = uri,
+                                timestamp = entity.timestamp,
+                                sensorType = entity.sensorType,
+                                description = entity.description
+                            )
+                        )
+                    }
+                }
+            }.filter { item ->
+                when (filter) {
+                    "Photos" -> item.kind == EvidenceKind.PHOTO
+                    "Videos" -> item.kind == EvidenceKind.VIDEO
+                    else -> true
+                }
+            }
+        }
+
     override suspend fun saveEvent(event: Event): Long {
         val id = eventDao.insertEvent(event.toEntity())
         if (BuildConfig.DEBUG) {
@@ -71,6 +111,20 @@ class SensorRepositoryImpl(
         } else {
             if (BuildConfig.DEBUG) {
                 Log.e("SensorRepository", "Failed to attach audio: Event $eventId not found!")
+            }
+        }
+    }
+
+    override suspend fun updateEventVideo(eventId: Long, videoUri: String) {
+        val entity = eventDao.getEventById(eventId)
+        if (entity != null) {
+            eventDao.updateEvent(entity.copy(videoUri = videoUri))
+            if (BuildConfig.DEBUG) {
+                Log.d("SensorRepository", "Video attached to event $eventId: $videoUri")
+            }
+        } else {
+            if (BuildConfig.DEBUG) {
+                Log.e("SensorRepository", "Failed to attach video: Event $eventId not found!")
             }
         }
     }
@@ -98,6 +152,23 @@ class SensorRepositoryImpl(
         }
     }
 
+    override suspend fun deleteEvidenceItems(items: List<Pair<Long, EvidenceKind>>) = withContext(Dispatchers.IO) {
+        items.groupBy({ it.first }, { it.second }).forEach { (eventId, kinds) ->
+            val entity = eventDao.getEventById(eventId) ?: return@forEach
+            var mediaUri = entity.mediaUri
+            var videoUri = entity.videoUri
+            if (EvidenceKind.PHOTO in kinds) {
+                mediaUri?.let { deleteMedia(it) }
+                mediaUri = null
+            }
+            if (EvidenceKind.VIDEO in kinds) {
+                videoUri?.let { deleteMedia(it) }
+                videoUri = null
+            }
+            eventDao.updateEvent(entity.copy(mediaUri = mediaUri, videoUri = videoUri))
+        }
+    }
+
     override suspend fun getPendingUploadEvents(limit: Int): List<Event> {
         return eventDao.getPendingUploadEvents(limit).map { it.toDomain() }
     }
@@ -115,6 +186,7 @@ class SensorRepositoryImpl(
                 if (page.isEmpty()) break
                 page.forEach { event ->
                     event.mediaUri?.let { deleteMedia(it) }
+                    event.videoUri?.let { deleteMedia(it) }
                     event.audioUri?.let { deleteMedia(it) }
                 }
                 offset += pageSize
@@ -125,12 +197,15 @@ class SensorRepositoryImpl(
 
     private fun deleteMedia(uriString: String) {
         try {
+            if (uriString.startsWith("/")) {
+                File(uriString).delete()
+                return
+            }
             val uri = Uri.parse(uriString)
             if (uri.scheme == "content") {
                 context.contentResolver.delete(uri, null, null)
-            } else if (uri.scheme == "file" || uriString.startsWith("/")) {
-                val path = if (uri.scheme == "file") uri.path else uriString
-                path?.let { File(it).delete() }
+            } else if (uri.scheme == "file") {
+                uri.path?.let { File(it).delete() }
             }
         } catch (e: Exception) {
             // Ignore deletion errors to ensure db clearing continues

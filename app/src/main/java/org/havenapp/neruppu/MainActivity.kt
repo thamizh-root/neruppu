@@ -194,6 +194,7 @@ class MainActivity : ComponentActivity() {
         var soundThreshold by remember { mutableStateOf(prefs.getFloat("sound_threshold", 0.6f)) }
         var pushAlerts by remember { mutableStateOf(prefs.getBoolean("push_alerts", true)) }
         var savePhotos by remember { mutableStateOf(prefs.getBoolean("save_photos", true)) }
+        var saveVideos by remember { mutableStateOf(prefs.getBoolean("save_videos", true)) }
         var useFrontCamera by remember { mutableStateOf(prefs.getBoolean("use_front_camera", false)) }
 
         Scaffold(
@@ -336,6 +337,11 @@ class MainActivity : ComponentActivity() {
                             onSavePhotosToggle = {
                                 savePhotos = it
                                 prefs.edit().putBoolean("save_photos", it).apply()
+                            },
+                            saveVideos = saveVideos,
+                            onSaveVideosToggle = {
+                                saveVideos = it
+                                prefs.edit().putBoolean("save_videos", it).apply()
                             }
                         )
                     }

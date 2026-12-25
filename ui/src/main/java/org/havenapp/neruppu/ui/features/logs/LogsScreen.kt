@@ -17,23 +17,44 @@
 
 package org.havenapp.neruppu.ui.features.logs
 
+import android.Manifest
+import android.content.ClipData
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.net.Uri
+import android.os.Build
 import android.util.Log
+import android.widget.MediaController
+import android.widget.Toast
+import android.widget.VideoView
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.NavigateBefore
+import androidx.compose.material.icons.automirrored.filled.NavigateNext
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -63,6 +84,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -72,16 +94,25 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.paging.LoadState
 import androidx.paging.PagingData
 import androidx.paging.compose.collectAsLazyPagingItems
 import coil.compose.rememberAsyncImagePainter
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import org.havenapp.neruppu.core.ui.theme.*
 import org.havenapp.neruppu.domain.model.Event
+import org.havenapp.neruppu.domain.model.EvidenceItem
+import org.havenapp.neruppu.domain.model.EvidenceKind
 import org.havenapp.neruppu.domain.model.SensorType
 import org.havenapp.neruppu.domain.model.UploadStatus
 import org.havenapp.neruppu.ui.R
@@ -99,10 +130,96 @@ fun LogsScreen(
 ) {
     val pagingItems = viewModel.events.collectAsLazyPagingItems()
     val selectedFilter by viewModel.filter.collectAsState()
+    val selectedEvidenceFilter by viewModel.evidenceFilter.collectAsState()
+    val evidence by viewModel.evidence.collectAsState(initial = emptyList())
     val deleteState by viewModel.deleteState.collectAsState()
+    val exportMessage by viewModel.exportMessage.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
+    var selectedSection by remember { mutableStateOf("Events") }
+    val context = LocalContext.current
+    var pendingExport by remember { mutableStateOf<List<Pair<String, EvidenceKind>>?>(null) }
+    val storagePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val pending = pendingExport
+        pendingExport = null
+        if (pending != null) {
+            if (granted) viewModel.exportToGallery(pending)
+            else viewModel.reportExportPermissionDenied()
+        }
+    }
+
+    fun requestExportItems(items: List<Pair<String, EvidenceKind>>) {
+        if (items.isEmpty()) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingExport = items
+            storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            viewModel.exportToGallery(items)
+        }
+    }
+
+    fun requestExport(uri: String, kind: EvidenceKind) {
+        requestExportItems(listOf(uri to kind))
+    }
+
+    fun shareMediaList(items: List<Pair<String, EvidenceKind>>) {
+        if (items.isEmpty()) return
+        try {
+            val resolved = items.map { (uri, kind) ->
+                FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", File(uri)) to kind
+            }
+            val shareIntent = when {
+                resolved.size == 1 -> {
+                    val (contentUri, kind) = resolved.first()
+                    Intent(Intent.ACTION_SEND).apply {
+                        type = if (kind == EvidenceKind.PHOTO) "image/jpeg" else "video/mp4"
+                        putExtra(Intent.EXTRA_STREAM, contentUri)
+                        clipData = ClipData.newUri(context.contentResolver, "evidence", contentUri)
+                    }
+                }
+                else -> {
+                    val allPhotos = resolved.all { it.second == EvidenceKind.PHOTO }
+                    val allVideos = resolved.all { it.second == EvidenceKind.VIDEO }
+                    Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                        type = when {
+                            allPhotos -> "image/*"
+                            allVideos -> "video/*"
+                            else -> "*/*"
+                        }
+                        putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(resolved.map { it.first }))
+                        clipData = ClipData.newUri(context.contentResolver, "evidence", resolved.first().first).apply {
+                            resolved.drop(1).forEach { (uri, _) -> addItem(ClipData.Item(uri)) }
+                        }
+                    }
+                }
+            }
+            shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            context.startActivity(
+                Intent.createChooser(shareIntent, "Share evidence").apply {
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            )
+        } catch (e: Exception) {
+            Log.e("LogsScreen", "Error sharing media", e)
+            viewModel.reportShareFailure()
+        }
+    }
+
+    fun shareMedia(uri: String, kind: EvidenceKind) {
+        shareMediaList(listOf(uri to kind))
+    }
+
+    LaunchedEffect(exportMessage) {
+        val message = exportMessage ?: return@LaunchedEffect
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        viewModel.clearExportMessage()
+    }
 
     LaunchedEffect(deleteState.deleteMessage) {
         val message = deleteState.deleteMessage ?: return@LaunchedEffect
@@ -166,6 +283,25 @@ fun LogsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                EventTag(
+                    text = "Events",
+                    active = selectedSection == "Events",
+                    onClick = { selectedSection = "Events" }
+                )
+                EventTag(
+                    text = "Evidence",
+                    active = selectedSection == "Evidence",
+                    onClick = { selectedSection = "Evidence" }
+                )
+            }
+
+            if (selectedSection == "Events") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
                     .padding(vertical = 12.dp)
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp),
@@ -187,7 +323,11 @@ fun LogsScreen(
             ) {
                 items(pagingItems.itemCount) { index ->
                     pagingItems[index]?.let { event ->
-                        EventItem(event)
+                        EventItem(
+                            event = event,
+                            onExportMedia = ::requestExport,
+                            onShareMedia = ::shareMedia
+                        )
                     }
                 }
 
@@ -233,6 +373,594 @@ fun LogsScreen(
                     }
                 }
             }
+            } else {
+                EvidenceSection(
+                    evidence = evidence,
+                    selectedFilter = selectedEvidenceFilter,
+                    onFilterChange = { viewModel.setEvidenceFilter(it) },
+                    onExportMedia = ::requestExport,
+                    onShareMedia = ::shareMedia,
+                    onExportItems = { items -> requestExportItems(items.map { it.uri to it.kind }) },
+                    onShareItems = { items -> shareMediaList(items.map { it.uri to it.kind }) },
+                    onDeleteItems = { items -> viewModel.deleteEvidenceItems(items) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EvidenceSection(
+    evidence: List<EvidenceItem>,
+    selectedFilter: String,
+    onFilterChange: (String) -> Unit,
+    onExportMedia: (String, EvidenceKind) -> Unit,
+    onShareMedia: (String, EvidenceKind) -> Unit,
+    onExportItems: (List<EvidenceItem>) -> Unit,
+    onShareItems: (List<EvidenceItem>) -> Unit,
+    onDeleteItems: (List<EvidenceItem>) -> Unit = {}
+) {
+    var selectedIndex by remember { mutableStateOf<Int?>(null) }
+    var selectedUris by remember { mutableStateOf(setOf<String>()) }
+    var pendingDelete by remember { mutableStateOf<List<EvidenceItem>?>(null) }
+    val selectedItems = evidence.filter { it.uri in selectedUris }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        if (selectedItems.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = { selectedUris = emptySet() }) {
+                        Icon(Icons.Default.Close, contentDescription = "Clear selection", tint = TextPrimary)
+                    }
+                    Text(
+                        text = "${selectedItems.size} selected",
+                        modifier = Modifier.weight(1f),
+                        color = TextPrimary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    TextButton(onClick = { selectedUris = evidence.map { it.uri }.toSet() }) {
+                        Text("All", color = NeruppuOrange)
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            onExportItems(selectedItems)
+                            selectedUris = emptySet()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Save") }
+                    OutlinedButton(
+                        onClick = {
+                            onShareItems(selectedItems)
+                            selectedUris = emptySet()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Share") }
+                    OutlinedButton(
+                        onClick = { pendingDelete = selectedItems },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Delete", color = NeruppuRed) }
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                EventTag("All", active = selectedFilter == "All", onClick = { onFilterChange("All") })
+                EventTag("Photos", active = selectedFilter == "Photos", onClick = { onFilterChange("Photos") })
+                EventTag("Videos", active = selectedFilter == "Videos", onClick = { onFilterChange("Videos") })
+            }
+        }
+
+        if (evidence.isEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Videocam,
+                    contentDescription = null,
+                    tint = BorderTertiary,
+                    modifier = Modifier.size(72.dp)
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = "No evidence captured yet",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TextPrimary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Photos and video clips from events will appear here.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                itemsIndexed(evidence, key = { _, item -> item.uri }) { index, item ->
+                    val selected = item.uri in selectedUris
+                    val selectionMode = selectedItems.isNotEmpty()
+                    EvidenceTile(
+                        item = item,
+                        selected = selected,
+                        onClick = {
+                            if (selectionMode) {
+                                selectedUris = if (selected) selectedUris - item.uri else selectedUris + item.uri
+                            } else {
+                                selectedIndex = index
+                            }
+                        },
+                        onLongClick = {
+                            selectedUris = if (selectionMode) {
+                                if (selected) selectedUris - item.uri else selectedUris + item.uri
+                            } else {
+                                setOf(item.uri)
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    selectedIndex?.let { index ->
+        if (evidence.isNotEmpty()) {
+            EvidenceViewer(
+                items = evidence,
+                initialIndex = index.coerceIn(0, evidence.lastIndex),
+                onDismiss = { selectedIndex = null },
+                onExportMedia = onExportMedia,
+                onShareMedia = onShareMedia
+            )
+        }
+    }
+
+    pendingDelete?.let { itemsToDelete ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Delete selected media?") },
+            text = {
+                Text(
+                    if (itemsToDelete.size == 1) "Permanently delete this media file?"
+                    else "Permanently delete ${itemsToDelete.size} media files?"
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteItems(itemsToDelete)
+                        selectedUris = emptySet()
+                        pendingDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = NeruppuRed)
+                ) { Text("Delete", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) {
+                    Text("Cancel", color = TextSecondary)
+                }
+            },
+            containerColor = Color.White,
+            shape = RoundedCornerShape(16.dp)
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun EvidenceTile(
+    item: EvidenceItem,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    val context = LocalContext.current
+    val timeFormatter = remember(context) { android.text.format.DateFormat.getTimeFormat(context) }
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        modifier = Modifier
+            .aspectRatio(1f)
+            .clip(shape)
+            .background(Color(0xFF20242C))
+            .then(
+                if (selected) Modifier.border(2.dp, NeruppuOrange, shape) else Modifier
+            )
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+    ) {
+        if (item.kind == EvidenceKind.PHOTO) {
+            Image(
+                painter = rememberAsyncImagePainter(item.uri),
+                contentDescription = "Photo evidence",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            val thumbnail = rememberVideoThumbnail(item.uri)
+            if (thumbnail != null) {
+                Image(
+                    bitmap = thumbnail.asImageBitmap(),
+                    contentDescription = "Video thumbnail",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .align(Alignment.Center)
+                    .background(Color(0x66000000), RoundedCornerShape(19.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.PlayArrow,
+                    contentDescription = "Play video",
+                    tint = Color.White,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+        }
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxSize()
+                    .background(NeruppuOrange.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.CheckCircle,
+                    contentDescription = "Selected",
+                    tint = NeruppuOrange,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .background(Color.White, RoundedCornerShape(12.dp))
+                        .size(24.dp)
+                )
+            }
+        }
+        Text(
+            text = timeFormatter.format(java.util.Date.from(item.timestamp)),
+            color = Color.White,
+            fontSize = 10.sp,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(4.dp)
+                .background(Color(0x99000000), RoundedCornerShape(4.dp))
+                .padding(horizontal = 4.dp, vertical = 1.dp)
+        )
+        if (item.kind == EvidenceKind.VIDEO) {
+            Text(
+                text = "Video",
+                color = Color.White,
+                fontSize = 10.sp,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(4.dp)
+                    .background(Color(0x99000000), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 4.dp, vertical = 1.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun rememberVideoThumbnail(path: String): Bitmap? {
+    var bitmap by remember(path) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(path) {
+        bitmap = withContext(Dispatchers.IO) {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(path)
+                retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            } catch (e: Exception) {
+                null
+            } finally {
+                retriever.release()
+            }
+        }
+    }
+    return bitmap
+}
+
+@Composable
+private fun EvidenceViewer(
+    items: List<EvidenceItem>,
+    initialIndex: Int,
+    onDismiss: () -> Unit,
+    onExportMedia: (String, EvidenceKind) -> Unit,
+    onShareMedia: (String, EvidenceKind) -> Unit
+) {
+    val pagerState = rememberPagerState(initialPage = initialIndex) { items.size }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val timeFormatter = remember(context) { android.text.format.DateFormat.getTimeFormat(context) }
+    val dateFormatter = remember(context) { android.text.format.DateFormat.getMediumDateFormat(context) }
+    val currentItem = items[pagerState.currentPage.coerceIn(items.indices)]
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close evidence",
+                            tint = Color.White
+                        )
+                    }
+                    Text(
+                        text = "Evidence ${pagerState.currentPage + 1} / ${items.size}",
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleMedium,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { onExportMedia(currentItem.uri, currentItem.kind) }) {
+                        Icon(
+                            imageVector = Icons.Default.SaveAlt,
+                            contentDescription = "Save media",
+                            tint = Color.White
+                        )
+                    }
+                    IconButton(onClick = { onShareMedia(currentItem.uri, currentItem.kind) }) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = "Share media",
+                            tint = Color.White
+                        )
+                    }
+                }
+
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) { page ->
+                    val item = items[page]
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        when (item.kind) {
+                            EvidenceKind.PHOTO -> Image(
+                                painter = rememberAsyncImagePainter(item.uri),
+                                contentDescription = "Evidence photo",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            EvidenceKind.VIDEO -> EvidenceVideoPlayer(
+                                uriString = item.uri,
+                                isActive = page == pagerState.currentPage,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    Text(
+                        text = currentItem.description,
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                    Text(
+                        text = dateFormatter.format(java.util.Date.from(currentItem.timestamp)) +
+                            " · " + timeFormatter.format(java.util.Date.from(currentItem.timestamp)) +
+                            if (currentItem.kind == EvidenceKind.VIDEO) " · Video" else " · Photo",
+                        color = Color(0xFFAAAAAA),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { onExportMedia(currentItem.uri, currentItem.kind) },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF2A2A2A),
+                                contentColor = Color.White
+                            )
+                        ) { Text("Save") }
+                        Button(
+                            onClick = { onShareMedia(currentItem.uri, currentItem.kind) },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF2A2A2A),
+                                contentColor = Color.White
+                            )
+                        ) { Text("Share") }
+                    }
+                }
+            }
+
+            if (pagerState.currentPage > 0) {
+                IconButton(
+                    onClick = {
+                        scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
+                    },
+                    modifier = Modifier.align(Alignment.CenterStart)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.NavigateBefore,
+                        contentDescription = "Previous evidence",
+                        tint = Color.White
+                    )
+                }
+            }
+            if (pagerState.currentPage < items.lastIndex) {
+                IconButton(
+                    onClick = {
+                        scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+                    },
+                    modifier = Modifier.align(Alignment.CenterEnd)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.NavigateNext,
+                        contentDescription = "Next evidence",
+                        tint = Color.White
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EvidenceVideoPlayer(
+    uriString: String,
+    isActive: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    val videoViewState = remember(uriString) { mutableStateOf<VideoView?>(null) }
+    val mediaControllerState = remember(uriString) { mutableStateOf<MediaController?>(null) }
+    var prepared by remember(uriString) { mutableStateOf(false) }
+    var isPlaying by remember(uriString) { mutableStateOf(false) }
+
+    val cleanupVideoPlayer = {
+        mediaControllerState.value?.let { controller ->
+            runCatching { controller.hide() }
+        }
+        mediaControllerState.value = null
+        videoViewState.value?.let { view ->
+            runCatching { view.stopPlayback() }
+            runCatching { view.setMediaController(null) }
+        }
+        videoViewState.value = null
+    }
+
+    DisposableEffect(uriString) {
+        onDispose { cleanupVideoPlayer() }
+    }
+
+    LaunchedEffect(isActive, prepared, uriString) {
+        val vv = videoViewState.value ?: return@LaunchedEffect
+        if (!prepared) return@LaunchedEffect
+        if (isActive) {
+            if (!vv.isPlaying) {
+                vv.start()
+                isPlaying = true
+            }
+        } else if (vv.isPlaying) {
+            vv.pause()
+            isPlaying = false
+        }
+    }
+
+    val togglePlayback = {
+        val vv = videoViewState.value
+        if (vv != null && prepared) {
+            if (vv.isPlaying) {
+                vv.pause()
+                isPlaying = false
+            } else {
+                vv.start()
+                isPlaying = true
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier.background(Color.Black),
+        contentAlignment = Alignment.Center
+    ) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                VideoView(ctx).apply {
+                    val controller = MediaController(ctx)
+                    controller.setAnchorView(this)
+                    setMediaController(controller)
+                    mediaControllerState.value = controller
+                    setOnPreparedListener {
+                        prepared = true
+                    }
+                    setOnCompletionListener {
+                        isPlaying = false
+                    }
+                    setOnErrorListener { _, _, _ ->
+                        isPlaying = false
+                        true
+                    }
+                    setVideoPath(uriString)
+                    videoViewState.value = this
+                }
+            },
+            update = { videoViewState.value = it },
+            onRelease = { view ->
+                runCatching { view.stopPlayback() }
+                runCatching { view.setMediaController(null) }
+                cleanupVideoPlayer()
+            }
+        )
+        Box(
+            modifier = Modifier
+                .size(120.dp)
+                .background(
+                    if (!isPlaying) Color(0x77000000) else Color.Transparent,
+                    RoundedCornerShape(60.dp)
+                )
+                .clickable(onClick = togglePlayback),
+            contentAlignment = Alignment.Center
+        ) {
+            if (!isPlaying) {
+                Icon(
+                    imageVector = Icons.Default.PlayArrow,
+                    contentDescription = "Play video",
+                    tint = Color.White,
+                    modifier = Modifier.size(52.dp)
+                )
+            }
         }
     }
 }
@@ -261,9 +989,15 @@ fun EventTag(text: String, active: Boolean = false, onClick: () -> Unit) {
 }
 
 @Composable
-fun EventItem(event: Event) {
+fun EventItem(
+    event: Event,
+    onExportMedia: (String, EvidenceKind) -> Unit = { _, _ -> },
+    onShareMedia: (String, EvidenceKind) -> Unit = { _, _ -> }
+) {
     var expanded by remember { mutableStateOf(false) }
-    val timeFormatter = DateTimeFormatter.ofPattern("hh:mm a").withZone(ZoneId.systemDefault())
+    var showVideoViewer by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val timeFormatter = remember(context) { android.text.format.DateFormat.getTimeFormat(context) }
     val (color, icon) = when (event.sensorType) {
         SensorType.CAMERA_MOTION -> NeruppuOrange to Icons.Default.CameraAlt
         SensorType.MICROPHONE -> NeruppuBlue to Icons.Default.Mic
@@ -316,14 +1050,18 @@ fun EventItem(event: Event) {
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = timeFormatter.format(event.timestamp),
+                        text = timeFormatter.format(java.util.Date.from(event.timestamp)),
                         color = TextSecondary,
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     if (event.mediaUri != null) {
                         IconIndicator(Icons.Default.Image, NeruppuOrange)
-                    } else if (event.audioUri != null) {
+                    }
+                    if (event.videoUri != null) {
+                        IconIndicator(Icons.Default.Videocam, NeruppuBlue)
+                    }
+                    if (event.audioUri != null) {
                         IconIndicator(Icons.Default.AudioFile, NeruppuBlue)
                     }
                     Spacer(modifier = Modifier.width(4.dp))
@@ -348,6 +1086,7 @@ fun EventItem(event: Event) {
         if (expanded) {
             val mediaExists = event.mediaUri?.let { File(Uri.parse(it).path ?: "").exists() } ?: false
             val audioExists = event.audioUri?.let { File(Uri.parse(it).path ?: "").exists() } ?: false
+            val videoExists = event.videoUri?.let { File(Uri.parse(it).path ?: "").exists() } ?: false
 
             if (mediaExists && event.mediaUri != null) {
                 Image(
@@ -360,6 +1099,21 @@ fun EventItem(event: Event) {
                         .background(Color.Black),
                     contentScale = ContentScale.Fit
                 )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { onExportMedia(event.mediaUri!!, EvidenceKind.PHOTO) },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Save") }
+                    OutlinedButton(
+                        onClick = { onShareMedia(event.mediaUri!!, EvidenceKind.PHOTO) },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Share") }
+                }
                 Spacer(modifier = Modifier.height(12.dp))
             } else if (event.mediaUri != null && event.uploadStatus == UploadStatus.UPLOADED && !mediaExists) {
                 DeletedMediaPlaceholder("Image uploaded and deleted locally")
@@ -371,6 +1125,80 @@ fun EventItem(event: Event) {
                 Spacer(modifier = Modifier.height(12.dp))
             } else if (event.audioUri != null && event.uploadStatus == UploadStatus.UPLOADED && !audioExists) {
                 DeletedMediaPlaceholder("Audio uploaded and deleted locally")
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
+            if (videoExists && event.videoUri != null) {
+                val videoThumbnail = rememberVideoThumbnail(event.videoUri!!)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(BackgroundSecondary, RoundedCornerShape(8.dp))
+                        .clickable { showVideoViewer = true }
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 56.dp, height = 42.dp)
+                            .clip(RoundedCornerShape(6.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (videoThumbnail != null) {
+                            Image(
+                                bitmap = videoThumbnail.asImageBitmap(),
+                                contentDescription = "Video thumbnail",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Videocam,
+                                contentDescription = null,
+                                tint = NeruppuBlue,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .background(Color(0x88000000), RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PlayArrow,
+                                contentDescription = "Play video",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Video clip · Tap to play",
+                        color = TextSecondary,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { onExportMedia(event.videoUri!!, EvidenceKind.VIDEO) },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Save") }
+                    OutlinedButton(
+                        onClick = { onShareMedia(event.videoUri!!, EvidenceKind.VIDEO) },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Share") }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+            } else if (event.videoUri != null && !videoExists) {
+                DeletedMediaPlaceholder("Video file missing")
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
@@ -388,12 +1216,17 @@ fun EventItem(event: Event) {
             Text(detailMeta, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
 
             Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (event.mediaUri != null || event.audioUri != null) {
+                if (event.mediaUri != null || event.videoUri != null || event.audioUri != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (event.mediaUri != null) {
                             Icon(Icons.Default.Image, null, modifier = Modifier.size(14.dp), tint = NeruppuOrange)
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Photo", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (event.videoUri != null) {
+                            Icon(Icons.Default.Videocam, null, modifier = Modifier.size(14.dp), tint = NeruppuBlue)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Video", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                         }
                         if (event.audioUri != null) {
                             Icon(Icons.Default.AudioFile, null, modifier = Modifier.size(14.dp), tint = NeruppuBlue)
@@ -432,6 +1265,24 @@ fun EventItem(event: Event) {
                 }
             }
         }
+    }
+    if (showVideoViewer && event.videoUri != null) {
+        EvidenceViewer(
+            items = listOf(
+                EvidenceItem(
+                    eventId = event.id,
+                    kind = EvidenceKind.VIDEO,
+                    uri = event.videoUri!!,
+                    timestamp = event.timestamp,
+                    sensorType = event.sensorType,
+                    description = event.description
+                )
+            ),
+            initialIndex = 0,
+            onDismiss = { showVideoViewer = false },
+            onExportMedia = onExportMedia,
+            onShareMedia = onShareMedia
+        )
     }
 }
 

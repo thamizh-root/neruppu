@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.havenapp.neruppu.domain.model.Event
+import org.havenapp.neruppu.domain.model.EvidenceItem
+import org.havenapp.neruppu.domain.model.EvidenceKind
 import org.havenapp.neruppu.domain.model.UploadStatus
 import org.havenapp.neruppu.domain.repository.DeletePasswordRepository
 import org.havenapp.neruppu.domain.repository.SensorRepository
@@ -33,15 +35,16 @@ import org.junit.Test
 class ClearEventsWithPasswordUseCaseTest {
 
     @Test
-    fun `TC-DEL-01 blocks deletion when no delete password is configured`() = runBlocking {
+    fun `TC-DEL-01 clears events when no delete password is configured`() = runBlocking {
         val passwordRepository = FakeDeletePasswordRepository(configured = false)
         val sensorRepository = FakeSensorRepository()
         val useCase = ClearEventsWithPasswordUseCase(passwordRepository, sensorRepository)
 
         val result = useCase.execute("any")
 
-        assertTrue(result is ClearEventsResult.MissingPassword)
-        assertFalse(sensorRepository.clearCalled)
+        assertTrue(result is ClearEventsResult.Success)
+        assertTrue(sensorRepository.clearCalled)
+        assertTrue(sensorRepository.deleteFiles)
     }
 
     @Test
@@ -120,10 +123,13 @@ class ClearEventsWithPasswordUseCaseTest {
         var deleteFiles: Boolean = false
 
         override fun getEvents(filter: String): Flow<PagingData<Event>> = flowOf(PagingData.empty())
+        override fun getEvidence(filter: String): Flow<List<EvidenceItem>> = flowOf(emptyList())
 
         override suspend fun saveEvent(event: Event): Long = 1L
 
         override suspend fun updateEventAudio(eventId: Long, audioUri: String) = Unit
+
+        override suspend fun updateEventVideo(eventId: Long, videoUri: String) = Unit
 
         override suspend fun updateEventUploadStatus(
             eventId: Long,
@@ -139,12 +145,18 @@ class ClearEventsWithPasswordUseCaseTest {
         }
 
         override suspend fun getPendingUploadEvents(limit: Int): List<Event> = emptyList()
+
+        override suspend fun deleteEvidenceItems(items: List<Pair<Long, EvidenceKind>>) = Unit
+
+        override suspend fun getLastEventTimestamp(): Long? = null
     }
 
     private object FailingSensorRepository : SensorRepository {
         override fun getEvents(filter: String): Flow<PagingData<Event>> = flowOf(PagingData.empty())
+        override fun getEvidence(filter: String): Flow<List<EvidenceItem>> = flowOf(emptyList())
         override suspend fun saveEvent(event: Event): Long = 1L
         override suspend fun updateEventAudio(eventId: Long, audioUri: String) = Unit
+        override suspend fun updateEventVideo(eventId: Long, videoUri: String) = Unit
         override suspend fun updateEventUploadStatus(
             eventId: Long,
             status: UploadStatus,
@@ -156,5 +168,9 @@ class ClearEventsWithPasswordUseCaseTest {
         override suspend fun clearEvents(deleteFiles: Boolean) = throw IllegalStateException("clear failed")
 
         override suspend fun getPendingUploadEvents(limit: Int): List<Event> = emptyList()
+
+        override suspend fun deleteEvidenceItems(items: List<Pair<Long, EvidenceKind>>) = Unit
+
+        override suspend fun getLastEventTimestamp(): Long? = null
     }
 }
