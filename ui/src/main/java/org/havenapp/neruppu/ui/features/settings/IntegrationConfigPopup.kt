@@ -287,7 +287,7 @@ fun IntegrationConfigPopup(
 
 @Composable
 private fun IntegrationFieldInput(field: IntegrationField) {
-    val isVisibleState = remember(field.label) { mutableStateOf(true) }
+    val isVisibleState = remember(field.label) { mutableStateOf(false) }
     val isVisible = if (field.isPassword) isVisibleState.value else true
 
     OutlinedTextField(
