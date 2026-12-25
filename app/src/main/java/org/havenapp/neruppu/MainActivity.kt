@@ -63,11 +63,13 @@ import dagger.hilt.android.AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
     private val monitoringService = mutableStateOf<MonitoringService?>(null)
+    private var isBinding = false
     private var isBound = false
     private var hasPermissions by mutableStateOf(false)
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(className: ComponentName?, service: IBinder?) {
+            if (isDestroyed) return
             val binder = service as MonitoringService.LocalBinder
             monitoringService.value = binder.getService()
             isBound = true
@@ -76,11 +78,6 @@ class MainActivity : ComponentActivity() {
         override fun onServiceDisconnected(arg0: ComponentName?) {
             monitoringService.value = null
             isBound = false
-            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                if (!isBound) {
-                    bindService(Intent(this@MainActivity, MonitoringService::class.java), this, BIND_AUTO_CREATE)
-                }
-            }, 2000)
         }
     }
 
@@ -95,8 +92,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun bindMonitoringService() {
-        if (!isBound) {
-            bindService(Intent(this, MonitoringService::class.java), connection, BIND_AUTO_CREATE)
+        if (!isBinding) {
+            isBinding = bindService(Intent(this, MonitoringService::class.java), connection, BIND_AUTO_CREATE)
         }
     }
 
@@ -143,11 +140,16 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        super.onDestroy()
-        if (isBound) {
-            unbindService(connection)
-            isBound = false
+        if (isBinding || isBound) {
+            try {
+                unbindService(connection)
+            } catch (_: IllegalArgumentException) {
+            }
         }
+        isBinding = false
+        isBound = false
+        monitoringService.value = null
+        super.onDestroy()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
