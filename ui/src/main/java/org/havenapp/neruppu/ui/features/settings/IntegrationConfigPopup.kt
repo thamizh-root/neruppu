@@ -100,9 +100,9 @@ fun IntegrationConfigPopup(
         title = {
             Text(
                 text = when (integrationType) {
-                    IntegrationType.TELEGRAM -> "Telegram Alerts"
-                    IntegrationType.MATRIX -> "Matrix Alerts"
-                    IntegrationType.NTFY -> "ntfy Alerts"
+                    IntegrationType.TELEGRAM -> "Telegram alerts"
+                    IntegrationType.MATRIX -> "Matrix alerts"
+                    IntegrationType.NTFY -> "ntfy alerts"
                 },
                 style = MaterialTheme.typography.headlineSmall,
                 color = TextPrimary

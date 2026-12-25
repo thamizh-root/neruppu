@@ -316,7 +316,7 @@ fun SettingsScreen(
                 SettingsList {
                     IntegrationSettingRow(
                         icon = Icons.Default.Send,
-                        label = "Telegram Alerts",
+                        label = "Telegram alerts",
                         isConfigured = telegramUiState.isSaved,
                         isActive = activeTarget == AlertTarget.TELEGRAM,
                         onActiveChange = { integrationsViewModel.setIntegrationActive(AlertTarget.TELEGRAM, it) },
@@ -324,7 +324,7 @@ fun SettingsScreen(
                     )
                     IntegrationSettingRow(
                         icon = Icons.Default.Message,
-                        label = "Matrix Alerts",
+                        label = "Matrix alerts",
                         isConfigured = matrixUiState.isSaved,
                         isActive = activeTarget == AlertTarget.MATRIX,
                         onActiveChange = { integrationsViewModel.setIntegrationActive(AlertTarget.MATRIX, it) },
@@ -332,7 +332,7 @@ fun SettingsScreen(
                     )
                     IntegrationSettingRow(
                         icon = Icons.Default.Notifications,
-                        label = "ntfy Alerts",
+                        label = "ntfy alerts",
                         isConfigured = ntfyUiState.isSaved,
                         isActive = activeTarget == AlertTarget.NTFY,
                         onActiveChange = { integrationsViewModel.setIntegrationActive(AlertTarget.NTFY, it) },
