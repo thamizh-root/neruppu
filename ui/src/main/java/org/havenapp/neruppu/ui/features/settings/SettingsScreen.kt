@@ -93,6 +93,7 @@ import org.havenapp.neruppu.core.ui.theme.NeruppuRed
 import org.havenapp.neruppu.core.ui.theme.NeruppuTheme
 import org.havenapp.neruppu.core.ui.theme.TextPrimary
 import org.havenapp.neruppu.core.ui.theme.TextSecondary
+import org.havenapp.neruppu.domain.util.PhotoCaptureScope
 import org.havenapp.neruppu.ui.components.ScreenHeader
 
 @Composable
@@ -111,6 +112,8 @@ fun SettingsScreen(
     onPushAlertsToggle: (Boolean) -> Unit,
     savePhotos: Boolean,
     onSavePhotosToggle: (Boolean) -> Unit,
+    photoCaptureScope: String = PhotoCaptureScope.MOTION_ONLY,
+    onPhotoCaptureScopeChange: (String) -> Unit = {},
     telegramViewModel: TelegramSettingsViewModel = hiltViewModel(),
     matrixViewModel: MatrixSettingsViewModel = hiltViewModel(),
     deletePasswordViewModel: DeletePasswordSettingsViewModel = hiltViewModel()
@@ -262,10 +265,60 @@ fun SettingsScreen(
                     SettingRow(
                         icon = Icons.Default.Photo,
                         label = "Save photos",
-                        subLabel = "On motion trigger",
+                        subLabel = "Capture a photo on selected events",
                         checked = savePhotos,
                         onCheckedChange = onSavePhotosToggle
                     )
+                }
+
+                if (savePhotos) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp)
+                            .background(BackgroundSecondary, RoundedCornerShape(12.dp))
+                            .border(0.5.dp, BorderTertiary, RoundedCornerShape(12.dp))
+                            .padding(12.dp)
+                    ) {
+                        Text(
+                            text = "Save photos for",
+                            color = TextPrimary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "Choose which events include a captured photo",
+                            color = TextSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                PhotoCaptureScope.MOTION_ONLY to "Motion detection only",
+                                PhotoCaptureScope.ALL_EVENTS to "All events"
+                            ).forEach { (value, label) ->
+                                val selected = photoCaptureScope == value
+                                Surface(
+                                    onClick = { onPhotoCaptureScopeChange(value) },
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = if (selected) NeruppuOrange else Color.Transparent,
+                                    border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, BorderTertiary),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (selected) Color.White else TextSecondary,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        modifier = Modifier.padding(vertical = 8.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 SectionTitle("Log deletion")
