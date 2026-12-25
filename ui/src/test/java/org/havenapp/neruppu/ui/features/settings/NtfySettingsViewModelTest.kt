@@ -72,7 +72,7 @@ class NtfySettingsViewModelTest {
     }
 
     @Test
-    fun `TC-NTFY-VM-01 save normalizes URL, stores config and clears other targets`() {
+    fun `TC-NTFY-VM-01 save normalizes URL and stores config without activating`() {
         viewModel.onServerUrlChange(" ntfy.example.com/ ")
         viewModel.onTopicChange("my-topic_123")
         viewModel.onTokenChange(" tk_secret ")
@@ -86,6 +86,18 @@ class NtfySettingsViewModelTest {
         assertTrue(configRepository.attachMedia)
         assertTrue(viewModel.uiState.value.isSaved)
         assertEquals("https://ntfy.example.com", viewModel.uiState.value.serverUrl)
+        verify(exactly = 0) { telegramConfigRepository.clear() }
+        verify(exactly = 0) { matrixConfigRepository.clear() }
+        verify(exactly = 0) { alertTargetRepository.setActiveTarget(any()) }
+    }
+
+    @Test
+    fun `TC-NTFY-VM-06 activate clears other targets and selects NTFY`() {
+        viewModel.onTopicChange("my-topic_123")
+        assertTrue(viewModel.saveConfig())
+
+        viewModel.activate()
+
         verify { telegramConfigRepository.clear() }
         verify { matrixConfigRepository.clear() }
         verify { alertTargetRepository.setActiveTarget(AlertTarget.NTFY) }

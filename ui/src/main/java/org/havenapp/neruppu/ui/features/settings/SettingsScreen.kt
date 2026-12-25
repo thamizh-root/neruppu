@@ -474,7 +474,12 @@ fun SettingsScreen(
             canCopyTopic = ntfyUiState.topic.isNotBlank()
         ),
         showMockMessage = false,
-        testButtonLabel = "Send test notification"
+        testButtonLabel = "Send test notification",
+        onActivate = {
+            ntfyViewModel.activate()
+            showNtfyConfig = false
+            Toast.makeText(context, "ntfy activated", Toast.LENGTH_SHORT).show()
+        }
     )
 }
 

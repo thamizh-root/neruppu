@@ -72,7 +72,7 @@ interface IntegrationConfigUiState {
 }
 
 interface IntegrationConfigActions {
-    fun saveConfig()
+    fun saveConfig(): Boolean
     fun testConnection()
     fun sendMockMessage()
 }
@@ -89,7 +89,9 @@ fun IntegrationConfigPopup(
     ntfyExtras: NtfyPopupExtras? = null,
     showMockMessage: Boolean = true,
     testButtonLabel: String = "Test connection",
-    mockButtonLabel: String = "Send mock alert"
+    mockButtonLabel: String = "Send mock alert",
+    onActivate: (() -> Unit)? = null,
+    activateButtonLabel: String = "Activate ntfy"
 ) {
     if (!isVisible) return
 
@@ -206,7 +208,7 @@ fun IntegrationConfigPopup(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Button(
-                        onClick = { actions.saveConfig() },
+                        onClick = { if (actions.saveConfig()) onDismiss() },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = NeruppuOrange)
@@ -231,6 +233,18 @@ fun IntegrationConfigPopup(
                         } else {
                             Text(testButtonLabel, fontWeight = FontWeight.SemiBold)
                         }
+                    }
+                }
+
+                if (uiState.isSaved && onActivate != null) {
+                    Button(
+                        onClick = onActivate,
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !uiState.isLoading,
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = NeruppuBlue)
+                    ) {
+                        Text(activateButtonLabel, fontWeight = FontWeight.SemiBold)
                     }
                 }
 

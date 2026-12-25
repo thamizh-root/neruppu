@@ -76,7 +76,7 @@ class MatrixSettingsViewModel @Inject constructor(
         _uiState.update { it.copy(accessToken = value) }
     }
 
-    override fun saveConfig() {
+    override fun saveConfig(): Boolean {
         configRepository.homeserverUrl = _uiState.value.homeserverUrl
         configRepository.roomId = _uiState.value.roomId
         configRepository.accessToken = _uiState.value.accessToken
@@ -86,6 +86,7 @@ class MatrixSettingsViewModel @Inject constructor(
             ntfyConfigRepository.clear()
             alertTargetRepository.setActiveTarget(AlertTarget.MATRIX)
         }
+        return configRepository.isComplete
     }
 
     override fun testConnection() {

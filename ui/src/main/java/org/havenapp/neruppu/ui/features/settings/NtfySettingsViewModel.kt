@@ -90,7 +90,7 @@ class NtfySettingsViewModel @Inject constructor(
         _uiState.update { it.copy(topic = topicGenerator.generate()) }
     }
 
-    override fun saveConfig() {
+    override fun saveConfig(): Boolean {
         val current = _uiState.value
         val normalizedUrl = NtfyConfig.normalizeServerUrl(current.serverUrl).getOrElse { error ->
             _uiState.update {
@@ -99,7 +99,7 @@ class NtfySettingsViewModel @Inject constructor(
                     testStatus = TestStatus(false, error.message ?: "Invalid ntfy server URL")
                 )
             }
-            return
+            return false
         }
         val trimmedTopic = current.topic.trim()
         if (!NtfyConfig.isValidTopic(trimmedTopic)) {
@@ -109,7 +109,7 @@ class NtfySettingsViewModel @Inject constructor(
                     testStatus = TestStatus(false, "Topic must match [-_A-Za-z0-9]{1,64}")
                 )
             }
-            return
+            return false
         }
 
         val trimmedToken = current.accessToken.trim()
@@ -128,11 +128,14 @@ class NtfySettingsViewModel @Inject constructor(
                 testStatus = null
             )
         }
-        if (complete) {
-            telegramConfigRepository.clear()
-            matrixConfigRepository.clear()
-            alertTargetRepository.setActiveTarget(AlertTarget.NTFY)
-        }
+        return complete
+    }
+
+    fun activate() {
+        if (!configRepository.isComplete) return
+        telegramConfigRepository.clear()
+        matrixConfigRepository.clear()
+        alertTargetRepository.setActiveTarget(AlertTarget.NTFY)
     }
 
     override fun testConnection() {

@@ -70,7 +70,7 @@ class TelegramSettingsViewModel @Inject constructor(
         _uiState.update { it.copy(chatId = value) }
     }
 
-    override fun saveConfig() {
+    override fun saveConfig(): Boolean {
         configRepository.botToken = _uiState.value.botToken
         configRepository.chatId = _uiState.value.chatId
         _uiState.update { it.copy(isSaved = configRepository.isComplete) }
@@ -79,6 +79,7 @@ class TelegramSettingsViewModel @Inject constructor(
             ntfyConfigRepository.clear()
             alertTargetRepository.setActiveTarget(AlertTarget.TELEGRAM)
         }
+        return configRepository.isComplete
     }
 
     override fun testConnection() {
