@@ -862,22 +862,29 @@ private fun EvidenceVideoPlayer(
     isActive: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    var videoView by remember(uriString) { mutableStateOf<VideoView?>(null) }
+    val videoViewState = remember(uriString) { mutableStateOf<VideoView?>(null) }
+    val mediaControllerState = remember(uriString) { mutableStateOf<MediaController?>(null) }
     var prepared by remember(uriString) { mutableStateOf(false) }
     var isPlaying by remember(uriString) { mutableStateOf(false) }
 
-    DisposableEffect(uriString) {
-        onDispose {
-            try {
-                videoView?.stopPlayback()
-            } catch (_: Exception) {
-            }
-            videoView = null
+    val cleanupVideoPlayer = {
+        mediaControllerState.value?.let { controller ->
+            runCatching { controller.hide() }
         }
+        mediaControllerState.value = null
+        videoViewState.value?.let { view ->
+            runCatching { view.stopPlayback() }
+            runCatching { view.setMediaController(null) }
+        }
+        videoViewState.value = null
+    }
+
+    DisposableEffect(uriString) {
+        onDispose { cleanupVideoPlayer() }
     }
 
     LaunchedEffect(isActive, prepared, uriString) {
-        val vv = videoView ?: return@LaunchedEffect
+        val vv = videoViewState.value ?: return@LaunchedEffect
         if (!prepared) return@LaunchedEffect
         if (isActive) {
             if (!vv.isPlaying) {
@@ -891,7 +898,7 @@ private fun EvidenceVideoPlayer(
     }
 
     val togglePlayback = {
-        val vv = videoView
+        val vv = videoViewState.value
         if (vv != null && prepared) {
             if (vv.isPlaying) {
                 vv.pause()
@@ -914,6 +921,7 @@ private fun EvidenceVideoPlayer(
                     val controller = MediaController(ctx)
                     controller.setAnchorView(this)
                     setMediaController(controller)
+                    mediaControllerState.value = controller
                     setOnPreparedListener {
                         prepared = true
                     }
@@ -925,10 +933,15 @@ private fun EvidenceVideoPlayer(
                         true
                     }
                     setVideoPath(uriString)
-                    videoView = this
+                    videoViewState.value = this
                 }
             },
-            update = { videoView = it }
+            update = { videoViewState.value = it },
+            onRelease = { view ->
+                runCatching { view.stopPlayback() }
+                runCatching { view.setMediaController(null) }
+                cleanupVideoPlayer()
+            }
         )
         Box(
             modifier = Modifier
