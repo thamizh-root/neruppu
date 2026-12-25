@@ -34,9 +34,22 @@ class EventNotificationWorker(
         val eventType = inputData.getString("event_type") ?: "Unknown"
         val description = inputData.getString("description") ?: ""
 
+        val title = when (eventType) {
+            "MONITORING_START" -> "Monitoring started"
+            "MONITORING_STOP" -> "Monitoring stopped"
+            else -> "Security Event: $eventType"
+        }
+
+        val contentText = if (eventType == "MONITORING_START") {
+            description.lineSequence().drop(1).joinToString(" · ")
+        } else {
+            description
+        }
+
         val notification = NotificationCompat.Builder(applicationContext, MonitoringService.CHANNEL_ID)
-            .setContentTitle("Security Event: $eventType")
-            .setContentText(description)
+            .setContentTitle(title)
+            .setContentText(contentText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(description))
             .setSmallIcon(R.drawable.ic_stat_security)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()

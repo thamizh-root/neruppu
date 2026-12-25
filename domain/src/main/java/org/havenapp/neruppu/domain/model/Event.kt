@@ -47,5 +47,7 @@ enum class SensorType {
     POWER,
     CAMERA_MOTION,
     BATTERY,
-    HEARTBEAT
+    HEARTBEAT,
+    MONITORING_START,
+    MONITORING_STOP
 }

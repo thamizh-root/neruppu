@@ -156,7 +156,7 @@ class MonitoringService : LifecycleService() {
                     updatePrefValues()
                     if (key == "audio_threshold") startMicrophoneMonitoring()
                 }
-                "wifi_enabled", "charger_enabled", "low_battery_enabled", "alert_cooldown_seconds", "flash_on_alert" -> {
+                "wifi_enabled", "charger_enabled", "low_battery_enabled", "monitoring_events_enabled", "alert_cooldown_seconds", "flash_on_alert" -> {
                     Log.d("MonitoringService", "Prefs changed ($key), updating values...")
                     updatePrefValues()
                     if (key == "wifi_enabled" || key == "charger_enabled" || key == "low_battery_enabled") {
@@ -188,6 +188,7 @@ class MonitoringService : LifecycleService() {
     private var chargerEnabledPref = true
     private var lowBatteryEnabledPref = true
     private var heartbeatEnabledPref = false
+    private var monitoringEventsEnabledPref = true
     private var heartbeatIntervalMinutesPref = HeartbeatInterval.DEFAULT_MINUTES
 
     private var wifiNetworkCallback: ConnectivityManager.NetworkCallback? = null
@@ -211,6 +212,7 @@ class MonitoringService : LifecycleService() {
         chargerEnabledPref = prefs.getBoolean("charger_enabled", true)
         lowBatteryEnabledPref = prefs.getBoolean("low_battery_enabled", true)
         heartbeatEnabledPref = prefs.getBoolean("heartbeat_enabled", false)
+        monitoringEventsEnabledPref = prefs.getBoolean("monitoring_events_enabled", true)
         heartbeatIntervalMinutesPref = HeartbeatInterval.normalize(
             prefs.getInt("heartbeat_interval_minutes", HeartbeatInterval.DEFAULT_MINUTES)
         )
@@ -670,6 +672,38 @@ class MonitoringService : LifecycleService() {
         }
         syncExtraSensorListeners()
         startMonitoringIfNeeded()
+        if (monitoringEventsEnabledPref) {
+            val type = if (_isMonitoring.value) SensorType.MONITORING_START else SensorType.MONITORING_STOP
+            val description = if (_isMonitoring.value) {
+                buildMonitoringStartDescription()
+            } else {
+                "Monitoring stopped"
+            }
+            serviceScope.launch {
+                handleEvent(type, description, bypassCooldown = true)
+            }
+        }
+    }
+
+    private fun buildMonitoringStartDescription(): String {
+        val prefs = getSharedPreferences("neruppu_prefs", MODE_PRIVATE)
+        val monitors = listOf(
+            "Motion detection" to prefs.getBoolean("motion_enabled", true),
+            "Acoustic monitor" to prefs.getBoolean("sound_enabled", true),
+            "Luminosity" to prefs.getBoolean("light_enabled", false),
+            "Accelerometer" to prefs.getBoolean("accelerometer_enabled", true),
+            "Wi-Fi disconnection" to prefs.getBoolean("wifi_enabled", true),
+            "Charger disconnection" to prefs.getBoolean("charger_enabled", true),
+            "Low battery" to prefs.getBoolean("low_battery_enabled", true),
+            "Heartbeat" to prefs.getBoolean("heartbeat_enabled", false)
+        )
+        val enabled = monitors.filter { it.second }.map { it.first }
+        val disabled = monitors.filterNot { it.second }.map { it.first }
+        return buildString {
+            append("Monitoring started")
+            append("\nEnabled: ").append(enabled.joinToString(", ").ifEmpty { "none" })
+            append("\nDisabled: ").append(disabled.joinToString(", ").ifEmpty { "none" })
+        }
     }
 
     private fun stopMonitoring() {

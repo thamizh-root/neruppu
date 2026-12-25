@@ -203,6 +203,9 @@ class MainActivity : ComponentActivity() {
         var chargerEnabled by remember { mutableStateOf(prefs.getBoolean("charger_enabled", true)) }
         var lowBatteryEnabled by remember { mutableStateOf(prefs.getBoolean("low_battery_enabled", true)) }
         var heartbeatEnabled by remember { mutableStateOf(prefs.getBoolean("heartbeat_enabled", false)) }
+        var monitoringEventsEnabled by remember {
+            mutableStateOf(prefs.getBoolean("monitoring_events_enabled", true))
+        }
         var heartbeatIntervalMinutes by remember {
             mutableIntStateOf(prefs.getInt("heartbeat_interval_minutes", HeartbeatInterval.DEFAULT_MINUTES))
         }
@@ -381,6 +384,11 @@ class MainActivity : ComponentActivity() {
                             onHeartbeatToggle = {
                                 heartbeatEnabled = it
                                 prefs.edit().putBoolean("heartbeat_enabled", it).apply()
+                            },
+                            monitoringEventsEnabled = monitoringEventsEnabled,
+                            onMonitoringEventsToggle = {
+                                monitoringEventsEnabled = it
+                                prefs.edit().putBoolean("monitoring_events_enabled", it).apply()
                             },
                             heartbeatIntervalMinutes = heartbeatIntervalMinutes,
                             onHeartbeatIntervalChange = {
