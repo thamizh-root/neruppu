@@ -126,7 +126,7 @@ class NtfyAlertTransportTest {
     }
 
     @Test
-    fun `TC-NTFY-05 attachment failure is propagated`() = runBlocking {
+    fun `TC-NTFY-05 attachment failure falls back to text with marker`() = runBlocking {
         every { configStore.attachMedia } returns true
         val file = tempFolder.newFile("clip.mp4").apply { writeBytes(byteArrayOf(1)) }
         val payload = AlertPayload.MediaAlert(
@@ -137,10 +137,20 @@ class NtfyAlertTransportTest {
         )
         coEvery { apiClient.publishAttachment(any(), any(), any(), any(), any()) } returns
             Result.failure(RuntimeException("HTTP 500"))
+        coEvery { apiClient.publishText(any(), any()) } returns Result.success(Unit)
 
         val result = transport.send(payload)
 
-        assertTrue(result.isFailure)
+        assertTrue(result.isSuccess)
+        coVerify {
+            apiClient.publishText(
+                match {
+                    it.contains("Noise") &&
+                        it.contains("Attachment upload failed - sent as text only")
+                },
+                any()
+            )
+        }
     }
 
     @Test

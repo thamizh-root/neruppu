@@ -51,6 +51,8 @@ class NtfyApiClient @Inject constructor(
         }
     }
 
+    private fun String.toHeaderValue(): String = replace(Regex("\\s+"), " ").trim()
+
     private suspend fun requireSuccess(response: HttpResponse, operation: String) {
         if (response.status.value !in 200..299) {
             val body = runCatching { response.bodyAsText() }.getOrDefault("")
@@ -83,9 +85,9 @@ class NtfyApiClient @Inject constructor(
     ): Result<Unit> = runCatching {
         val response = client.put(endpointUrl()) {
             addAuthorization()
-            header("Title", title)
-            header("Message", message)
-            header("Filename", fileName)
+            header("Title", title.toHeaderValue())
+            header("Message", message.toHeaderValue())
+            header("Filename", fileName.toHeaderValue())
             contentType(ContentType.parse(mimeType))
             setBody(bytes)
         }
