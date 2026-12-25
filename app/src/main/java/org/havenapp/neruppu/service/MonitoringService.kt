@@ -56,6 +56,7 @@ import org.havenapp.neruppu.domain.repository.MediaUploadRepository
 import org.havenapp.neruppu.domain.repository.SensorRepository
 import org.havenapp.neruppu.domain.usecase.HandleSensorEventUseCase
 import org.havenapp.neruppu.domain.usecase.AttachAudioToEventUseCase
+import org.havenapp.neruppu.domain.util.SensorSensitivity
 import org.havenapp.neruppu.worker.EventNotificationWorker
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -104,6 +105,12 @@ class MonitoringService : LifecycleService() {
     private val _lightLevel = MutableStateFlow(0f)
     val lightLevel: StateFlow<Float> = _lightLevel
 
+    private val _motionThresholdPercent = MutableStateFlow(SensorSensitivity.motionThresholdPercent(50))
+    val motionThresholdPercent: StateFlow<Float> = _motionThresholdPercent
+
+    private val _audioThresholdRms = MutableStateFlow(SensorSensitivity.audioThresholdRms(0f, 50))
+    val audioThresholdRms: StateFlow<Float> = _audioThresholdRms
+
     private val _isMonitoring = MutableStateFlow(false)
     val isMonitoring: StateFlow<Boolean> = _isMonitoring
 
@@ -129,31 +136,38 @@ class MonitoringService : LifecycleService() {
         prefChangeJob = serviceScope.launch {
             delay(500) // debounce
             when (key) {
-                "motion_sensitivity", "use_front_camera" -> {
+                "use_front_camera" -> {
                     Log.d("MonitoringService", "Prefs changed ($key), re-binding camera...")
                     updatePrefValues()
                     startMonitoring()
                 }
-                "audio_threshold", "save_photos" -> {
+                "camera_sensitivity_percent", "microphone_sensitivity_percent", "save_photos" -> {
                     Log.d("MonitoringService", "Prefs changed ($key), updating values...")
                     updatePrefValues()
-                    if (key == "audio_threshold") startMicrophoneMonitoring()
                 }
             }
         }
     }
 
     private var savePhotosPref = true
-    private var sensitivityPref = 15f
+    private var cameraSensitivityPercent = SensorSensitivity.DEFAULT_SENSITIVITY_PERCENT
+    private var microphoneSensitivityPercent = SensorSensitivity.DEFAULT_SENSITIVITY_PERCENT
     private var useFrontCameraPref = false
-    private var audioThresholdPref = 200f
 
     private fun updatePrefValues() {
         val prefs = getSharedPreferences("neruppu_prefs", MODE_PRIVATE)
         savePhotosPref = prefs.getBoolean("save_photos", true)
-        sensitivityPref = prefs.getFloat("motion_sensitivity", 15f)
+        cameraSensitivityPercent = prefs.getInt(
+            "camera_sensitivity_percent",
+            SensorSensitivity.DEFAULT_SENSITIVITY_PERCENT
+        ).coerceIn(0, 100)
+        microphoneSensitivityPercent = prefs.getInt(
+            "microphone_sensitivity_percent",
+            SensorSensitivity.DEFAULT_SENSITIVITY_PERCENT
+        ).coerceIn(0, 100)
         useFrontCameraPref = prefs.getBoolean("use_front_camera", false)
-        audioThresholdPref = prefs.getFloat("audio_threshold", 200f)
+        _motionThresholdPercent.value = SensorSensitivity.motionThresholdPercent(cameraSensitivityPercent)
+        _audioThresholdRms.value = SensorSensitivity.audioThresholdRms(slowBaseline, microphoneSensitivityPercent)
     }
 
     override fun onBind(intent: Intent): IBinder? {
@@ -324,6 +338,9 @@ class MonitoringService : LifecycleService() {
         _isMonitoring.value = !_isMonitoring.value
         if (_isMonitoring.value) {
             Log.d("MonitoringService", "Monitoring ACTIVATED")
+            fastBaseline = 0f
+            slowBaseline = 0f
+            _audioThresholdRms.value = SensorSensitivity.audioThresholdRms(0f, microphoneSensitivityPercent)
             _sessionStartTime.value = now
             getSharedPreferences("neruppu_prefs", MODE_PRIVATE)
                 .edit()
@@ -374,11 +391,11 @@ class MonitoringService : LifecycleService() {
             cameraManager.bindCamera(
                 lifecycleOwner = this,
                 useFrontCamera = useFrontCameraPref,
-                sensitivity = (sensitivityPref * 30).toInt().coerceIn(5, 30),
+                sensitivity = 15,
                 onMotionDetected = { level ->
                     _motionLevel.value = level
-                    if (_isMonitoring.value && level > 15.0) {
-                        Log.v("MonitoringService", "THRESHOLD EXCEEDED: $level")
+                    if (_isMonitoring.value && level > _motionThresholdPercent.value) {
+                        Log.v("MonitoringService", "THRESHOLD EXCEEDED: $level (threshold: ${_motionThresholdPercent.value})")
                         serviceScope.launch {
                             handleEvent(SensorType.CAMERA_MOTION, "Camera motion detected: Level ${String.format("%.2f", level)}")
                         }
@@ -458,38 +475,31 @@ class MonitoringService : LifecycleService() {
             microphoneDriver.observeNoise()
                 .conflate()
                 .collect { amplitude ->
-                    _audioLevel.value = amplitude.toFloat()
-                    
                     val amp = amplitude.toFloat()
                     if (fastBaseline == 0f) {
                         fastBaseline = amp
                         slowBaseline = amp
                     }
-                    
+
                     // Dual EMA: Fast adapts in ~0.2s (sensitive), Slow adapts in ~1000s (stable noise floor)
                     fastBaseline = 0.5f * fastBaseline + 0.5f * amp
                     slowBaseline = 0.999f * slowBaseline + 0.001f * amp
-                    
-                    val spike = fastBaseline - slowBaseline
-                    
-                    // Adjust sensitivity based on scale. 
-                    val threshold = if (audioThresholdPref <= 1.0f) {
-                        // Map slider 0.0-1.0 to RMS 50-2000
-                        50f + (audioThresholdPref * 1950f)
-                    } else {
-                        audioThresholdPref
-                    }
+                    _audioLevel.value = fastBaseline
 
-                    // CRITICAL: Check threshold BEFORE compareAndSet to avoid blocking
-                    if (_isMonitoring.value && spike > threshold && isRecordingAudio.compareAndSet(false, true)) {
-                        Log.i("MonitoringService", "AUDIO TRIGGER (SPIKE): $spike (Threshold: $threshold, Fast: $fastBaseline, Slow: $slowBaseline)")
+                    val thresholdRms = SensorSensitivity.audioThresholdRms(slowBaseline, microphoneSensitivityPercent)
+                    _audioThresholdRms.value = thresholdRms
+                    val spike = fastBaseline - slowBaseline
+
+                    // Trigger when the smoothed level crosses the noise-floor + sensitivity margin threshold.
+                    if (_isMonitoring.value && fastBaseline > thresholdRms && isRecordingAudio.compareAndSet(false, true)) {
+                        Log.i("MonitoringService", "AUDIO TRIGGER (SPIKE): $spike (Threshold: $thresholdRms, Fast: $fastBaseline, Slow: $slowBaseline)")
                         serviceScope.launch {
                             val eventId = handleEvent(SensorType.MICROPHONE, "Acoustic spike detected: ${spike.toInt()}")
                             startAudioRecording(eventId)
                         }
-                    } else if (spike > (threshold * 0.5f)) {
+                    } else if (fastBaseline > (thresholdRms * 0.5f)) {
                         // Log near-misses to help user calibrate
-                        Log.v("MonitoringService", "Near-miss spike: $spike (Threshold: $threshold)")
+                        Log.v("MonitoringService", "Near-miss spike: $spike (Threshold: $thresholdRms)")
                     }
                 }
         }

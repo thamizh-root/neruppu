@@ -20,6 +20,8 @@ package org.havenapp.neruppu
 import android.Manifest
 import android.content.*
 import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -37,7 +39,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -45,11 +46,13 @@ import androidx.compose.ui.unit.sp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.havenapp.neruppu.core.ui.theme.BackgroundSecondary
 import org.havenapp.neruppu.core.ui.theme.NeruppuOrange
 import org.havenapp.neruppu.core.ui.theme.NeruppuTheme
 import org.havenapp.neruppu.core.ui.theme.TextPrimary
 import org.havenapp.neruppu.core.ui.theme.TextSecondary
+import org.havenapp.neruppu.domain.model.SensorCapabilities
 import org.havenapp.neruppu.service.MonitoringService
 import org.havenapp.neruppu.ui.features.dashboard.DashboardScreen
 import org.havenapp.neruppu.ui.features.logs.LogsScreen
@@ -182,16 +185,36 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun MainAppScreen() {
         var selectedTab by remember { mutableIntStateOf(0) }
+        var calibrationActive by remember { mutableStateOf(false) }
         val logsViewModel: LogsViewModel = hiltViewModel()
 
         val context = LocalContext.current
         val prefs = context.getSharedPreferences("neruppu_prefs", MODE_PRIVATE)
+        val sensorCapabilities = remember(context) { detectSensorCapabilities(context) }
+        val service = monitoringService.value
+        val emptyBool = remember { MutableStateFlow(false) }
+        val emptyDouble = remember { MutableStateFlow(0.0) }
+        val emptyFloat = remember { MutableStateFlow(0f) }
+        val emptyLong = remember { MutableStateFlow(0L) }
+        val isMonitoring by (service?.isMonitoring ?: emptyBool).collectAsState()
+        val motionLevel by (service?.motionLevel ?: emptyDouble).collectAsState()
+        val audioLevel by (service?.audioLevel ?: emptyFloat).collectAsState()
+        val lightLevel by (service?.lightLevel ?: emptyFloat).collectAsState()
+        val sessionStartTime by (service?.sessionStartTime ?: emptyLong).collectAsState()
+        val lastGuardedTime by (service?.lastGuardedTime ?: emptyLong).collectAsState()
+        val motionThresholdPercent by (service?.motionThresholdPercent ?: emptyFloat).collectAsState()
+        val audioThresholdRms by (service?.audioThresholdRms ?: emptyFloat).collectAsState()
+
+        LaunchedEffect(selectedTab, calibrationActive, service) {
+            if (selectedTab != 2) calibrationActive = false
+            service?.setUiActive(selectedTab == 0 || (selectedTab == 2 && calibrationActive))
+        }
 
         var motionEnabled by remember { mutableStateOf(prefs.getBoolean("motion_enabled", true)) }
         var soundEnabled by remember { mutableStateOf(prefs.getBoolean("sound_enabled", true)) }
         var lightEnabled by remember { mutableStateOf(prefs.getBoolean("light_enabled", false)) }
-        var motionSensitivity by remember { mutableStateOf(prefs.getFloat("motion_sensitivity", 0.5f)) }
-        var soundThreshold by remember { mutableStateOf(prefs.getFloat("sound_threshold", 0.6f)) }
+        var cameraSensitivityPercent by remember { mutableIntStateOf(prefs.getInt("camera_sensitivity_percent", 50)) }
+        var microphoneSensitivityPercent by remember { mutableIntStateOf(prefs.getInt("microphone_sensitivity_percent", 50)) }
         var pushAlerts by remember { mutableStateOf(prefs.getBoolean("push_alerts", true)) }
         var savePhotos by remember { mutableStateOf(prefs.getBoolean("save_photos", true)) }
         var useFrontCamera by remember { mutableStateOf(prefs.getBoolean("use_front_camera", false)) }
@@ -248,15 +271,7 @@ class MainActivity : ComponentActivity() {
             Box(modifier = Modifier.padding(paddingValues)) {
                 when (selectedTab) {
                     0 -> {
-                        val service = monitoringService.value
                         if (service != null) {
-                            val isMonitoring by service.isMonitoring.collectAsState()
-                            val motionLevel by service.motionLevel.collectAsState()
-                            val audioLevel by service.audioLevel.collectAsState()
-                            val lightLevel by service.lightLevel.collectAsState()
-                            val sessionStartTime by service.sessionStartTime.collectAsState()
-                            val lastGuardedTime by service.lastGuardedTime.collectAsState()
-
                             DashboardScreen(
                                 isMonitoring = isMonitoring,
                                 motionLevel = motionLevel,
@@ -278,16 +293,11 @@ class MainActivity : ComponentActivity() {
                                     },
                                 useFrontCamera = useFrontCamera,
                                 sessionStartTime = sessionStartTime,
-                                lastGuardedTime = lastGuardedTime
+                                lastGuardedTime = lastGuardedTime,
+                                motionThresholdPercent = motionThresholdPercent,
+                                audioThresholdRms = audioThresholdRms,
+                                capabilities = sensorCapabilities
                             )
-
-                            val lifecycleOwner = LocalLifecycleOwner.current
-                            DisposableEffect(lifecycleOwner) {
-                                service.setUiActive(true)
-                                onDispose {
-                                    service.setUiActive(false)
-                                }
-                            }
                         } else {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator(color = NeruppuOrange)
@@ -317,15 +327,15 @@ class MainActivity : ComponentActivity() {
                                 lightEnabled = it
                                 prefs.edit().putBoolean("light_enabled", it).apply()
                             },
-                            motionSensitivity = motionSensitivity,
-                            onMotionSensitivityChange = {
-                                motionSensitivity = it
-                                prefs.edit().putFloat("motion_sensitivity", it).apply()
+                            cameraSensitivityPercent = cameraSensitivityPercent,
+                            onCameraSensitivityChange = {
+                                cameraSensitivityPercent = it
+                                prefs.edit().putInt("camera_sensitivity_percent", it).apply()
                             },
-                            soundThreshold = soundThreshold,
-                            onSoundThresholdChange = {
-                                soundThreshold = it
-                                prefs.edit().putFloat("sound_threshold", it).apply()
+                            microphoneSensitivityPercent = microphoneSensitivityPercent,
+                            onMicrophoneSensitivityChange = {
+                                microphoneSensitivityPercent = it
+                                prefs.edit().putInt("microphone_sensitivity_percent", it).apply()
                             },
                             pushAlerts = pushAlerts,
                             onPushAlertsToggle = {
@@ -336,11 +346,31 @@ class MainActivity : ComponentActivity() {
                             onSavePhotosToggle = {
                                 savePhotos = it
                                 prefs.edit().putBoolean("save_photos", it).apply()
-                            }
+                            },
+                            capabilities = sensorCapabilities,
+                            calibrationAvailable = service != null,
+                            calibrationActive = calibrationActive,
+                            onCalibrationToggle = { active -> calibrationActive = active },
+                            isMonitoring = isMonitoring,
+                            motionLevel = motionLevel,
+                            audioLevel = audioLevel,
+                            motionThresholdPercent = motionThresholdPercent,
+                            audioThresholdRms = audioThresholdRms
                         )
                     }
                 }
             }
         }
+    }
+
+    private fun detectSensorCapabilities(context: Context): SensorCapabilities {
+        val packageManager = context.packageManager
+        val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        return SensorCapabilities(
+            hasCamera = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY),
+            hasMicrophone = packageManager.hasSystemFeature(PackageManager.FEATURE_MICROPHONE),
+            hasLight = sensorManager?.getDefaultSensor(Sensor.TYPE_LIGHT) != null,
+            hasAccelerometer = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
+        )
     }
 }
