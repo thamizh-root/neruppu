@@ -149,6 +149,27 @@ class MatrixApiClientTest {
     }
 
     @Test
+    fun `sendVideoEvent posts video message`() = runBlocking {
+        val mockEngine = MockEngine { request ->
+            if (request.url.toString().contains("rooms/!room%3Amatrix.org/send/m.room.message")) {
+                respond(
+                    content = """{"event_id": "${'$'}video"}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            } else {
+                respondBadRequest()
+            }
+        }
+        val client = HttpClient(mockEngine) { install(ContentNegotiation) { json() } }
+        val api = MatrixApiClient(configStore, client)
+
+        val result = api.sendVideoEvent("mxc://matrix.org/video", "Motion video", "video/mp4")
+
+        assert(result.isSuccess)
+    }
+
+    @Test
     fun `testConnection performs whoami and membership checks`() = runBlocking {
         val mockEngine = MockEngine { request ->
             when {

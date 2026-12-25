@@ -30,6 +30,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import org.havenapp.neruppu.BuildConfig
 import androidx.core.app.NotificationCompat
@@ -139,18 +140,29 @@ class MonitoringService : LifecycleService() {
                     updatePrefValues()
                     if (key == "audio_threshold") startMicrophoneMonitoring()
                 }
+                "save_videos", "preroll_enabled" -> {
+                    Log.d("MonitoringService", "Prefs changed ($key), updating values...")
+                    updatePrefValues()
+                    cameraManager.setPreRollActive(shouldPreRoll())
+                }
             }
         }
     }
 
     private var savePhotosPref = true
+    private var saveVideosPref = true
     private var sensitivityPref = 15f
     private var useFrontCameraPref = false
     private var audioThresholdPref = 200f
+    private var preRollEnabledPref = false
+
+    private fun shouldPreRoll(): Boolean = _isMonitoring.value && saveVideosPref && preRollEnabledPref
 
     private fun updatePrefValues() {
         val prefs = getSharedPreferences("neruppu_prefs", MODE_PRIVATE)
         savePhotosPref = prefs.getBoolean("save_photos", true)
+        saveVideosPref = prefs.getBoolean("save_videos", true)
+        preRollEnabledPref = prefs.getBoolean("preroll_enabled", false)
         sensitivityPref = prefs.getFloat("motion_sensitivity", 15f)
         useFrontCameraPref = prefs.getBoolean("use_front_camera", false)
         audioThresholdPref = prefs.getFloat("audio_threshold", 200f)
@@ -343,6 +355,7 @@ class MonitoringService : LifecycleService() {
             stopWakeLockIfNeeded()
             updateNotification()
         }
+        cameraManager.setPreRollActive(shouldPreRoll())
         startMonitoringIfNeeded()
     }
 
@@ -363,6 +376,7 @@ class MonitoringService : LifecycleService() {
         uiSensorsJob = null
         sensorsJob?.cancel()
         sensorsJob = null
+        cameraManager.setPreRollActive(false)
     }
 
 
@@ -385,6 +399,7 @@ class MonitoringService : LifecycleService() {
                     }
                 }
             )
+            cameraManager.setPreRollActive(shouldPreRoll())
         }
 
         if (sensorsJob?.isActive == true) {
@@ -555,6 +570,7 @@ class MonitoringService : LifecycleService() {
 
     private suspend fun handleEvent(type: SensorType, description: String): Long {
         println("Neruppu: handleEvent type=$type")
+        val eventElapsedMs = SystemClock.elapsedRealtime()
         val now = System.currentTimeMillis()
         val lastTime = lastEventTime[type] ?: 0L
         
@@ -601,6 +617,26 @@ class MonitoringService : LifecycleService() {
             Log.e("MonitoringService", "UseCase failed", result.exceptionOrNull())
         }
 
+        // Schedule deferred notification via WorkManager (Best Practice)
+        val workData = Data.Builder()
+            .putString("event_type", type.name)
+            .putString("description", description)
+            .build()
+
+        val notificationWork = OneTimeWorkRequestBuilder<EventNotificationWorker>()
+            .setInputData(workData)
+            .build()
+
+        WorkManager.getInstance(this).enqueueUniqueWork(
+            "security_notification",
+            androidx.work.ExistingWorkPolicy.REPLACE,
+            notificationWork
+        )
+
+        if (id > 0 && type == SensorType.CAMERA_MOTION && saveVideosPref) {
+            captureVideoForEvent(id, eventElapsedMs)
+        }
+
         if (id > 0 && type != SensorType.MICROPHONE && alertTargetRepository.activeTarget != AlertTarget.NONE) {
             serviceScope.launch {
                 try {
@@ -610,25 +646,53 @@ class MonitoringService : LifecycleService() {
                 }
             }
         }
-        
-        // Schedule deferred notification via WorkManager (Best Practice)
-        val workData = Data.Builder()
-            .putString("event_type", type.name)
-            .putString("description", description)
-            .build()
-        
-        val notificationWork = OneTimeWorkRequestBuilder<EventNotificationWorker>()
-            .setInputData(workData)
-            .build()
-            
-        WorkManager.getInstance(this).enqueueUniqueWork(
-            "security_notification",
-            androidx.work.ExistingWorkPolicy.REPLACE,
-            notificationWork
-        )
 
         Log.i("MonitoringService", "EVENT PROCESSED: $type (Local ID: $id)")
         return id
+    }
+
+    private suspend fun captureVideoForEvent(
+        eventId: Long,
+        eventElapsedMs: Long = SystemClock.elapsedRealtime()
+    ) {
+        val usePreRoll = preRollEnabledPref && saveVideosPref
+        if (usePreRoll) {
+            Log.d("MonitoringService", "Capturing 2s pre-roll + 10s clip for event $eventId")
+        } else {
+            Log.d(
+                "MonitoringService",
+                "Recording ${CameraManager.VIDEO_DURATION_MS / 1000}s video clip for event $eventId"
+            )
+            // Release AudioRecord before MediaRecorder starts capturing audio for the clip.
+            microphoneJob?.cancel()
+            microphoneJob = null
+            delay(400)
+        }
+        try {
+            val videoFile = if (usePreRoll) {
+                cameraManager.capturePreRollClip(
+                    eventElapsedMs,
+                    CameraManager.PRE_ROLL_MS,
+                    CameraManager.VIDEO_DURATION_MS
+                )
+            } else {
+                cameraManager.recordVideo(CameraManager.VIDEO_DURATION_MS)
+            }
+            if (videoFile != null) {
+                sensorRepository.updateEventVideo(eventId, videoFile.absolutePath)
+                Log.i("MonitoringService", "VIDEO CLIP CAPTURED: ${videoFile.absolutePath}")
+            } else {
+                Log.w("MonitoringService", "Video capture failed or unavailable for event $eventId")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("MonitoringService", "Video capture failed for event $eventId", e)
+        } finally {
+            if (!usePreRoll && _isMonitoring.value) {
+                startMicrophoneMonitoring()
+            }
+        }
     }
 
     private fun createNotificationChannel() {

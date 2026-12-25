@@ -108,6 +108,8 @@ class MatrixAlertTransport @Inject constructor(
                     }
                     val mediaResult = if (file.mimeType.startsWith("image/")) {
                         apiClient.sendImageEvent(mxcUri, textMsg, file.mimeType)
+                    } else if (file.mimeType.startsWith("video/")) {
+                        apiClient.sendVideoEvent(mxcUri, textMsg, file.mimeType)
                     } else if (file.mimeType.startsWith("audio/")) {
                         apiClient.sendAudioEvent(mxcUri, textMsg, file.mimeType)
                     } else {

@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -111,6 +112,10 @@ fun SettingsScreen(
     onPushAlertsToggle: (Boolean) -> Unit,
     savePhotos: Boolean,
     onSavePhotosToggle: (Boolean) -> Unit,
+    saveVideos: Boolean = true,
+    onSaveVideosToggle: (Boolean) -> Unit = {},
+    preRollEnabled: Boolean = false,
+    onPreRollToggle: (Boolean) -> Unit = {},
     telegramViewModel: TelegramSettingsViewModel = hiltViewModel(),
     matrixViewModel: MatrixSettingsViewModel = hiltViewModel(),
     deletePasswordViewModel: DeletePasswordSettingsViewModel = hiltViewModel()
@@ -266,6 +271,13 @@ fun SettingsScreen(
                         checked = savePhotos,
                         onCheckedChange = onSavePhotosToggle
                     )
+                    SettingRow(
+                        icon = Icons.Default.Videocam,
+                        label = "Save videos",
+                        subLabel = if (preRollEnabled) "10 s after trigger · pre-record adds 2 s before" else "10 s clip with sound on motion",
+                        checked = saveVideos,
+                        onCheckedChange = onSaveVideosToggle
+                    )
                 }
 
                 SectionTitle("Log deletion")
@@ -289,6 +301,17 @@ fun SettingsScreen(
                         label = "Matrix Alerts",
                         isConfigured = matrixUiState.isSaved,
                         onClick = { showMatrixConfig = true }
+                    )
+                }
+
+                SectionTitle("Advanced options")
+                SettingsList {
+                    SettingRow(
+                        icon = Icons.Default.Videocam,
+                        label = "Video pre-record",
+                        subLabel = "Record 2s before event. Increase battery consumption",
+                        checked = preRollEnabled,
+                        onCheckedChange = onPreRollToggle
                     )
                 }
             }

@@ -26,6 +26,7 @@ interface SensorRepository {
     fun getEvents(filter: String = "All"): Flow<PagingData<Event>>
     suspend fun saveEvent(event: Event): Long
     suspend fun updateEventAudio(eventId: Long, audioUri: String)
+    suspend fun updateEventVideo(eventId: Long, videoUri: String)
     suspend fun updateEventUploadStatus(eventId: Long, status: UploadStatus, target: String?, uploadedAt: Long? = null, failureReason: String? = null)
     suspend fun clearEvents(deleteFiles: Boolean = false)
     suspend fun getPendingUploadEvents(limit: Int = 50): List<Event>

@@ -110,7 +110,7 @@ class MediaUploadRepositoryTest {
             failureReason = null
         ) }
         assertEquals(testFile.absolutePath, (payloadSlot.captured as AlertPayload.MediaAlert).mediaFile.absolutePath)
-        assertFalse(testFile.exists())
+        assertTrue(testFile.exists())
     }
 
     @Test
@@ -167,7 +167,7 @@ class MediaUploadRepositoryTest {
             uploadedAt = any(),
             failureReason = null
         ) }
-        assertFalse(testFile.exists())
+        assertTrue(testFile.exists())
     }
 
     @Test
@@ -221,7 +221,7 @@ class MediaUploadRepositoryTest {
         val result = mediaUploadRepository.uploadPendingEvents()
 
         assertTrue(result)
-        // Verify both files were deleted after successful upload
+        // Both files are kept locally after successful upload
         coVerify(exactly = 2) { telegramTransport.send(any()) }
         coVerify { sensorRepository.updateEventUploadStatus(
             eventId = 1L,
@@ -230,7 +230,68 @@ class MediaUploadRepositoryTest {
             uploadedAt = any(),
             failureReason = null
         ) }
-        assertFalse(imageFile.exists())
-        assertFalse(audioFile.exists())
+        assertTrue(imageFile.exists())
+        assertTrue(audioFile.exists())
+    }
+
+    @Test
+    fun `TC-MUP-07 Video evidence is uploaded with video mime type and kept locally`() = runBlocking {
+        val videoFile = File(tempFolder.root, "neruppu_video_123.mp4").apply { createNewFile() }
+        videoFile.writeBytes(byteArrayOf(4, 5, 6))
+        val imageFile = File(tempFolder.root, "neruppu_motion_123.jpg").apply { createNewFile() }
+        imageFile.writeBytes(byteArrayOf(1, 2, 3))
+
+        val event = Event(
+            id = 1L,
+            sensorType = SensorType.CAMERA_MOTION,
+            description = "Motion detected",
+            mediaUri = imageFile.absolutePath,
+            videoUri = videoFile.absolutePath,
+            uploadStatus = UploadStatus.PENDING
+        )
+        every { alertTargetRepository.activeTarget } returns AlertTarget.TELEGRAM
+        coEvery { sensorRepository.getPendingUploadEvents(any()) } returns listOf(event)
+        val videoPayload = slot<AlertPayload>()
+        coEvery { telegramTransport.send(any()) } returns Result.success(Unit)
+        coEvery { telegramTransport.send(capture(videoPayload)) } returns Result.success(Unit)
+        coEvery { sensorRepository.updateEventUploadStatus(any(), any(), any(), any(), any()) } just Runs
+
+        val result = mediaUploadRepository.uploadPendingEvents()
+
+        assertTrue(result)
+        coVerify(exactly = 2) { telegramTransport.send(any()) }
+        coVerify { sensorRepository.updateEventUploadStatus(
+            eventId = 1L,
+            status = UploadStatus.UPLOADED,
+            target = "TELEGRAM",
+            uploadedAt = any(),
+            failureReason = null
+        ) }
+        assertTrue(imageFile.exists())
+        assertTrue(videoFile.exists())
+    }
+
+    @Test
+    fun `TC-MUP-08 Matrix video event uses video mime type`() = runBlocking {
+        val videoFile = File(tempFolder.root, "neruppu_video_456.mp4").apply { createNewFile() }
+        videoFile.writeBytes(byteArrayOf(7, 8, 9))
+        val event = Event(
+            id = 2L,
+            sensorType = SensorType.CAMERA_MOTION,
+            description = "Motion detected",
+            videoUri = videoFile.absolutePath,
+            uploadStatus = UploadStatus.PENDING
+        )
+        every { alertTargetRepository.activeTarget } returns AlertTarget.MATRIX
+        coEvery { sensorRepository.getPendingUploadEvents(any()) } returns listOf(event)
+        val payload = slot<AlertPayload>()
+        coEvery { matrixTransport.send(capture(payload)) } returns Result.success(Unit)
+        coEvery { sensorRepository.updateEventUploadStatus(any(), any(), any(), any(), any()) } just Runs
+
+        val result = mediaUploadRepository.uploadPendingEvents()
+
+        assertTrue(result)
+        assertTrue((payload.captured as AlertPayload.MediaAlert).mediaFile.mimeType == "video/mp4")
+        assertTrue(videoFile.exists())
     }
 }

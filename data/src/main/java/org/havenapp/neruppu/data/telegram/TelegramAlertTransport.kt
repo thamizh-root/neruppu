@@ -66,6 +66,8 @@ class TelegramAlertTransport @Inject constructor(
                             compressJpeg(bytes, targetKb = 800)
                         } else bytes
                         apiClient.sendPhoto(uploadBytes, textMsg).getOrThrow()
+                    } else if (file.mimeType.startsWith("video/")) {
+                        apiClient.sendVideo(bytes, textMsg).getOrThrow()
                     } else {
                         apiClient.sendVoice(bytes, textMsg).getOrThrow()
                     }
