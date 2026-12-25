@@ -193,6 +193,7 @@ class MonitoringService : LifecycleService() {
     private var wifiNetworkCallback: ConnectivityManager.NetworkCallback? = null
     private var powerDisconnectReceiver: BroadcastReceiver? = null
     private var batteryReceiver: BroadcastReceiver? = null
+    private var batteryCheckJob: Job? = null
     private var wifiWasConnected = false
     private val batteryAlertTracker = BatteryAlertTracker()
 
@@ -504,7 +505,36 @@ class MonitoringService : LifecycleService() {
             batteryReceiver = null
         }
 
+        syncBatteryCheckJob(needBattery)
         syncHeartbeatJob()
+    }
+
+    private fun syncBatteryCheckJob(needBattery: Boolean) {
+        if (!needBattery) {
+            batteryCheckJob?.cancel()
+            batteryCheckJob = null
+            return
+        }
+        if (batteryCheckJob?.isActive == true) return
+        batteryCheckJob = serviceScope.launch {
+            while (isActive && _isMonitoring.value && lowBatteryEnabledPref) {
+                delay(BATTERY_CHECK_INTERVAL_MS)
+                if (_isMonitoring.value && lowBatteryEnabledPref) {
+                    checkBatteryLevel()
+                }
+            }
+        }
+    }
+
+    private fun checkBatteryLevel() {
+        val batteryManager = getSystemService(Context.BATTERY_SERVICE) as? BatteryManager ?: return
+        val percent = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        if (percent !in 0..100) return
+        val status = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_STATUS)
+        val charging = batteryManager.isCharging ||
+            status == BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == BatteryManager.BATTERY_STATUS_FULL
+        processBatteryLevel(percent, charging)
     }
 
     private fun handleBatteryIntent(intent: Intent) {
@@ -524,6 +554,11 @@ class MonitoringService : LifecycleService() {
         val charging = plugged ||
             status == BatteryManager.BATTERY_STATUS_CHARGING ||
             status == BatteryManager.BATTERY_STATUS_FULL
+        processBatteryLevel(percent, charging)
+    }
+
+    private fun processBatteryLevel(percent: Int, charging: Boolean) {
+        if (!_isMonitoring.value || !lowBatteryEnabledPref) return
         val threshold = batteryAlertTracker.update(percent, charging) ?: return
 
         Log.i("MonitoringService", "Low battery threshold reached: $percent% (threshold $threshold%)")
@@ -587,6 +622,8 @@ class MonitoringService : LifecycleService() {
             }
         }
         batteryReceiver = null
+        batteryCheckJob?.cancel()
+        batteryCheckJob = null
         keepAliveJob?.cancel()
         keepAliveJob = null
     }
@@ -1034,5 +1071,6 @@ class MonitoringService : LifecycleService() {
         const val ACTION_STOP_SERVICE = "org.havenapp.neruppu.STOP_SERVICE"
         private const val COOLDOWN_MIN_SECONDS = 3
         private const val COOLDOWN_MAX_SECONDS = 120
+        private const val BATTERY_CHECK_INTERVAL_MS = 60_000L
     }
 }
