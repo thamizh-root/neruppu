@@ -64,7 +64,7 @@ class NtfySettingsViewModelTest {
     fun `TC-NTFY-VM-01 save normalizes URL and stores config without activating`() {
         viewModel.onServerUrlChange(" ntfy.example.com/ ")
         viewModel.onTopicChange("my-topic_123")
-        viewModel.onTokenChange(" tk_secret ")
+        viewModel.onTokenChange("\n tk_secret \r\n")
         viewModel.onAttachMediaChange(true)
 
         viewModel.saveConfig()
@@ -75,6 +75,7 @@ class NtfySettingsViewModelTest {
         assertTrue(configRepository.attachMedia)
         assertTrue(viewModel.uiState.value.isSaved)
         assertEquals("https://ntfy.example.com", viewModel.uiState.value.serverUrl)
+        assertEquals("tk_secret", viewModel.uiState.value.accessToken)
     }
 
     @Test

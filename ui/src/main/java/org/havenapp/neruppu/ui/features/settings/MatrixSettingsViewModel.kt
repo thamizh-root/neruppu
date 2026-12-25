@@ -70,11 +70,22 @@ class MatrixSettingsViewModel @Inject constructor(
     }
 
     override fun saveConfig(): Boolean {
-        configRepository.homeserverUrl = _uiState.value.homeserverUrl
-        configRepository.roomId = _uiState.value.roomId
-        configRepository.accessToken = _uiState.value.accessToken
-        _uiState.update { it.copy(isSaved = configRepository.isComplete) }
-        return configRepository.isComplete
+        val homeserverUrl = _uiState.value.homeserverUrl.trim()
+        val roomId = _uiState.value.roomId.trim()
+        val accessToken = _uiState.value.accessToken.trim()
+        configRepository.homeserverUrl = homeserverUrl
+        configRepository.roomId = roomId
+        configRepository.accessToken = accessToken
+        val complete = configRepository.isComplete
+        _uiState.update {
+            it.copy(
+                homeserverUrl = homeserverUrl,
+                roomId = roomId,
+                accessToken = accessToken,
+                isSaved = complete
+            )
+        }
+        return complete
     }
 
     override fun testConnection() {

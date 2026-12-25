@@ -64,10 +64,19 @@ class TelegramSettingsViewModel @Inject constructor(
     }
 
     override fun saveConfig(): Boolean {
-        configRepository.botToken = _uiState.value.botToken
-        configRepository.chatId = _uiState.value.chatId
-        _uiState.update { it.copy(isSaved = configRepository.isComplete) }
-        return configRepository.isComplete
+        val token = _uiState.value.botToken.trim()
+        val chatId = _uiState.value.chatId.trim()
+        configRepository.botToken = token
+        configRepository.chatId = chatId
+        val complete = configRepository.isComplete
+        _uiState.update {
+            it.copy(
+                botToken = token,
+                chatId = chatId,
+                isSaved = complete
+            )
+        }
+        return complete
     }
 
     override fun testConnection() {
