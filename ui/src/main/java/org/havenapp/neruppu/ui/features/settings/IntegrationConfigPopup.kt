@@ -54,14 +54,15 @@ data class IntegrationField(
     val placeholder: String,
     val value: String,
     val onValueChange: (String) -> Unit,
-    val isPassword: Boolean = false,
-    val actionLabel: String? = null,
-    val onAction: (() -> Unit)? = null
+    val isPassword: Boolean = false
 )
 
 data class NtfyPopupExtras(
     val attachMedia: Boolean,
-    val onAttachMediaChange: (Boolean) -> Unit
+    val onAttachMediaChange: (Boolean) -> Unit,
+    val onGenerateTopic: () -> Unit,
+    val onCopyTopic: () -> Unit,
+    val canCopyTopic: Boolean
 )
 
 interface IntegrationConfigUiState {
@@ -85,7 +86,10 @@ fun IntegrationConfigPopup(
     actions: IntegrationConfigActions,
     fields: List<IntegrationField>,
     descriptionText: String,
-    ntfyExtras: NtfyPopupExtras? = null
+    ntfyExtras: NtfyPopupExtras? = null,
+    showMockMessage: Boolean = true,
+    testButtonLabel: String = "Test connection",
+    mockButtonLabel: String = "Send mock alert"
 ) {
     if (!isVisible) return
 
@@ -108,44 +112,58 @@ fun IntegrationConfigPopup(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 fields.forEach { field ->
-                    Row(
+                    OutlinedTextField(
+                        value = field.value,
+                        onValueChange = field.onValueChange,
+                        label = { Text(field.label, color = TextSecondary) },
+                        placeholder = { Text(field.placeholder) },
+                        singleLine = true,
+                        visualTransformation = if (field.isPassword) PasswordVisualTransformation() else VisualTransformation.None,
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = field.value,
-                            onValueChange = field.onValueChange,
-                            label = { Text(field.label, color = TextSecondary) },
-                            placeholder = { Text(field.placeholder) },
-                            singleLine = true,
-                            visualTransformation = if (field.isPassword) PasswordVisualTransformation() else VisualTransformation.None,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(8.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = TextPrimary,
-                                unfocusedTextColor = TextPrimary,
-                                cursorColor = NeruppuOrange,
-                                focusedBorderColor = NeruppuOrange,
-                                unfocusedBorderColor = BorderTertiary,
-                                unfocusedContainerColor = Color.White,
-                                focusedContainerColor = Color.White
-                            )
+                        shape = RoundedCornerShape(8.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary,
+                            cursorColor = NeruppuOrange,
+                            focusedBorderColor = NeruppuOrange,
+                            unfocusedBorderColor = BorderTertiary,
+                            unfocusedContainerColor = Color.White,
+                            focusedContainerColor = Color.White
                         )
-                        if (field.actionLabel != null && field.onAction != null) {
-                            Spacer(modifier = Modifier.width(8.dp))
-                            OutlinedButton(
-                                onClick = field.onAction,
-                                shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(1.dp, NeruppuOrange),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = NeruppuOrange)
-                            ) {
-                                Text(field.actionLabel, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
+                    )
                 }
 
                 if (integrationType == IntegrationType.NTFY && ntfyExtras != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = ntfyExtras.onGenerateTopic,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, NeruppuOrange),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = NeruppuOrange)
+                        ) {
+                            Text("Generate random topic", fontWeight = FontWeight.SemiBold)
+                        }
+                        OutlinedButton(
+                            onClick = ntfyExtras.onCopyTopic,
+                            enabled = ntfyExtras.canCopyTopic,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, NeruppuOrange),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = NeruppuOrange)
+                        ) {
+                            Text("Copy topic", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Text(
+                        text = NtfyConfig.TOPIC_HELP,
+                        color = TextSecondary,
+                        style = MaterialTheme.typography.bodySmall,
+                        lineHeight = 16.sp
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -211,12 +229,12 @@ fun IntegrationConfigPopup(
                                 strokeWidth = 2.dp
                             )
                         } else {
-                            Text("Test", fontWeight = FontWeight.SemiBold)
+                            Text(testButtonLabel, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
 
-                if (uiState.isSaved) {
+                if (uiState.isSaved && showMockMessage) {
                     Button(
                         onClick = { actions.sendMockMessage() },
                         modifier = Modifier.fillMaxWidth(),
@@ -231,7 +249,7 @@ fun IntegrationConfigPopup(
                                 strokeWidth = 2.dp
                             )
                         } else {
-                            Text("Send Mock Message", fontWeight = FontWeight.SemiBold)
+                            Text(mockButtonLabel, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

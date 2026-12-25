@@ -23,7 +23,8 @@ object NtfyConfig {
     const val DEFAULT_SERVER_URL = "https://ntfy.sh"
     const val NOTIFICATION_TITLE = "Neruppu Security Alert"
     const val TEST_NOTIFICATION = "Neruppu test notification"
-    const val MEDIA_WARNING = "ntfy has no end-to-end encryption: a public topic can be read by anyone who knows it, including attachments."
+    const val TOPIC_HELP = "Use a hard-to-guess topic. Anyone who knows it can read your alerts; tap Generate to create a random one."
+    const val MEDIA_WARNING = "No end-to-end encryption: the ntfy server administrator and anyone who knows the topic can read alerts and attachments."
 
     private val TOPIC_PATTERN = Regex("^[-_A-Za-z0-9]{1,64}$")
 

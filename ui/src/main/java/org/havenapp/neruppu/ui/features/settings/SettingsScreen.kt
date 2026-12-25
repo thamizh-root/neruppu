@@ -17,6 +17,10 @@
 
 package org.havenapp.neruppu.ui.features.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -76,6 +80,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -122,6 +127,7 @@ fun SettingsScreen(
     val ntfyUiState by ntfyViewModel.uiState.collectAsState()
     val deletePasswordUiState by deletePasswordViewModel.uiState.collectAsState()
 
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showTelegramConfig by remember { mutableStateOf(false) }
@@ -193,19 +199,17 @@ fun SettingsScreen(
             onValueChange = ntfyViewModel::onServerUrlChange
         ),
         IntegrationField(
-            label = "Topic",
-            placeholder = "my-topic",
-            value = ntfyUiState.topic,
-            onValueChange = ntfyViewModel::onTopicChange,
-            actionLabel = "Generate",
-            onAction = ntfyViewModel::generateTopic
-        ),
-        IntegrationField(
             label = "Access Token (optional)",
             placeholder = "tk_...",
             value = ntfyUiState.accessToken,
             onValueChange = ntfyViewModel::onTokenChange,
             isPassword = true
+        ),
+        IntegrationField(
+            label = "Topic",
+            placeholder = "my-topic",
+            value = ntfyUiState.topic,
+            onValueChange = ntfyViewModel::onTopicChange
         )
     )
 
@@ -457,8 +461,20 @@ fun SettingsScreen(
         descriptionText = "Configure an ntfy server and topic to receive alerts. Subscribe to the same topic in the ntfy app or any compatible client.",
         ntfyExtras = NtfyPopupExtras(
             attachMedia = ntfyUiState.attachMedia,
-            onAttachMediaChange = ntfyViewModel::onAttachMediaChange
-        )
+            onAttachMediaChange = ntfyViewModel::onAttachMediaChange,
+            onGenerateTopic = ntfyViewModel::generateTopic,
+            onCopyTopic = {
+                val topic = ntfyUiState.topic.trim()
+                if (topic.isNotEmpty()) {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("ntfy topic", topic))
+                    Toast.makeText(context, "Topic copied", Toast.LENGTH_SHORT).show()
+                }
+            },
+            canCopyTopic = ntfyUiState.topic.isNotBlank()
+        ),
+        showMockMessage = false,
+        testButtonLabel = "Send test notification"
     )
 }
 
