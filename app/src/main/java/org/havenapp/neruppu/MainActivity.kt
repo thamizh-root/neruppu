@@ -39,7 +39,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -47,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.havenapp.neruppu.core.ui.theme.BackgroundSecondary
 import org.havenapp.neruppu.core.ui.theme.NeruppuOrange
 import org.havenapp.neruppu.core.ui.theme.NeruppuTheme
@@ -185,11 +185,30 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun MainAppScreen() {
         var selectedTab by remember { mutableIntStateOf(0) }
+        var calibrationActive by remember { mutableStateOf(false) }
         val logsViewModel: LogsViewModel = hiltViewModel()
 
         val context = LocalContext.current
         val prefs = context.getSharedPreferences("neruppu_prefs", MODE_PRIVATE)
         val sensorCapabilities = remember(context) { detectSensorCapabilities(context) }
+        val service = monitoringService.value
+        val emptyBool = remember { MutableStateFlow(false) }
+        val emptyDouble = remember { MutableStateFlow(0.0) }
+        val emptyFloat = remember { MutableStateFlow(0f) }
+        val emptyLong = remember { MutableStateFlow(0L) }
+        val isMonitoring by (service?.isMonitoring ?: emptyBool).collectAsState()
+        val motionLevel by (service?.motionLevel ?: emptyDouble).collectAsState()
+        val audioLevel by (service?.audioLevel ?: emptyFloat).collectAsState()
+        val lightLevel by (service?.lightLevel ?: emptyFloat).collectAsState()
+        val sessionStartTime by (service?.sessionStartTime ?: emptyLong).collectAsState()
+        val lastGuardedTime by (service?.lastGuardedTime ?: emptyLong).collectAsState()
+        val motionThresholdPercent by (service?.motionThresholdPercent ?: emptyFloat).collectAsState()
+        val audioThresholdRms by (service?.audioThresholdRms ?: emptyFloat).collectAsState()
+
+        LaunchedEffect(selectedTab, calibrationActive, service) {
+            if (selectedTab != 2) calibrationActive = false
+            service?.setUiActive(selectedTab == 0 || (selectedTab == 2 && calibrationActive))
+        }
 
         var motionEnabled by remember { mutableStateOf(prefs.getBoolean("motion_enabled", true)) }
         var soundEnabled by remember { mutableStateOf(prefs.getBoolean("sound_enabled", true)) }
@@ -252,17 +271,7 @@ class MainActivity : ComponentActivity() {
             Box(modifier = Modifier.padding(paddingValues)) {
                 when (selectedTab) {
                     0 -> {
-                        val service = monitoringService.value
                         if (service != null) {
-                            val isMonitoring by service.isMonitoring.collectAsState()
-                            val motionLevel by service.motionLevel.collectAsState()
-                            val audioLevel by service.audioLevel.collectAsState()
-                            val lightLevel by service.lightLevel.collectAsState()
-                            val sessionStartTime by service.sessionStartTime.collectAsState()
-                            val lastGuardedTime by service.lastGuardedTime.collectAsState()
-                            val motionThresholdPercent by service.motionThresholdPercent.collectAsState()
-                            val audioThresholdRms by service.audioThresholdRms.collectAsState()
-
                             DashboardScreen(
                                 isMonitoring = isMonitoring,
                                 motionLevel = motionLevel,
@@ -289,14 +298,6 @@ class MainActivity : ComponentActivity() {
                                 audioThresholdRms = audioThresholdRms,
                                 capabilities = sensorCapabilities
                             )
-
-                            val lifecycleOwner = LocalLifecycleOwner.current
-                            DisposableEffect(lifecycleOwner) {
-                                service.setUiActive(true)
-                                onDispose {
-                                    service.setUiActive(false)
-                                }
-                            }
                         } else {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator(color = NeruppuOrange)
@@ -346,7 +347,15 @@ class MainActivity : ComponentActivity() {
                                 savePhotos = it
                                 prefs.edit().putBoolean("save_photos", it).apply()
                             },
-                            capabilities = sensorCapabilities
+                            capabilities = sensorCapabilities,
+                            calibrationAvailable = service != null,
+                            calibrationActive = calibrationActive,
+                            onCalibrationToggle = { active -> calibrationActive = active },
+                            isMonitoring = isMonitoring,
+                            motionLevel = motionLevel,
+                            audioLevel = audioLevel,
+                            motionThresholdPercent = motionThresholdPercent,
+                            audioThresholdRms = audioThresholdRms
                         )
                     }
                 }
