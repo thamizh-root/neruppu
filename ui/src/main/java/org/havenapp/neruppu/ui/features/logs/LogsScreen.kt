@@ -34,6 +34,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -268,6 +269,13 @@ fun EventItem(event: Event) {
         SensorType.CAMERA_MOTION -> NeruppuOrange to Icons.Default.CameraAlt
         SensorType.MICROPHONE -> NeruppuBlue to Icons.Default.Mic
         SensorType.LIGHT -> NeruppuAmber to Icons.Default.WbSunny
+        SensorType.ACCELEROMETER -> NeruppuGreen to Icons.AutoMirrored.Filled.DirectionsRun
+        SensorType.WIFI -> NeruppuBlue to Icons.Default.WifiOff
+        SensorType.POWER -> NeruppuAmber to Icons.Default.PowerOff
+        SensorType.BATTERY -> NeruppuRed to Icons.Default.BatteryAlert
+        SensorType.HEARTBEAT -> NeruppuGreen to Icons.Default.Favorite
+        SensorType.MONITORING_START -> NeruppuGreen to Icons.Default.PlayArrow
+        SensorType.MONITORING_STOP -> NeruppuAmber to Icons.Default.Stop
         else -> NeruppuGreen to Icons.Default.OpenWith
     }
 
@@ -307,6 +315,13 @@ fun EventItem(event: Event) {
                         SensorType.CAMERA_MOTION -> "Motion detected"
                         SensorType.MICROPHONE -> "Loud noise burst"
                         SensorType.LIGHT -> "Light change"
+                        SensorType.ACCELEROMETER -> "Accelerometer motion"
+                        SensorType.WIFI -> "Wi-Fi disconnected"
+                        SensorType.POWER -> "Charger disconnected"
+                        SensorType.BATTERY -> "Low battery"
+                        SensorType.HEARTBEAT -> "Heartbeat"
+                        SensorType.MONITORING_START -> "Monitoring started"
+                        SensorType.MONITORING_STOP -> "Monitoring stopped"
                         else -> event.sensorType.name
                     },
                     color = TextPrimary,
@@ -383,6 +398,13 @@ fun EventItem(event: Event) {
                 SensorType.CAMERA_MOTION -> "High confidence motion detected via CameraX analysis."
                 SensorType.MICROPHONE -> "Sound level exceeded threshold."
                 SensorType.LIGHT -> "Ambient light shifted significantly."
+                SensorType.ACCELEROMETER -> "Physical movement detected by accelerometer."
+                SensorType.WIFI -> "Wi-Fi connection was lost while monitoring."
+                SensorType.POWER -> "Charger was disconnected while monitoring."
+                SensorType.BATTERY -> "Battery level dropped below a configured threshold."
+                SensorType.HEARTBEAT -> "Periodic check that Neruppu is still running."
+                SensorType.MONITORING_START -> event.description
+                SensorType.MONITORING_STOP -> event.description
                 else -> "Sensor trigger event."
             }
             Text(detailMeta, color = TextSecondary, style = MaterialTheme.typography.bodySmall)

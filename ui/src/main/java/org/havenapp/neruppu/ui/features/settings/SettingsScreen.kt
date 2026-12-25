@@ -36,17 +36,24 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsRun
+import androidx.compose.material.icons.filled.BatteryAlert
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.Message
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.PowerOff
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -93,6 +100,7 @@ import org.havenapp.neruppu.core.ui.theme.NeruppuRed
 import org.havenapp.neruppu.core.ui.theme.NeruppuTheme
 import org.havenapp.neruppu.core.ui.theme.TextPrimary
 import org.havenapp.neruppu.core.ui.theme.TextSecondary
+import org.havenapp.neruppu.domain.util.HeartbeatInterval
 import org.havenapp.neruppu.ui.components.ScreenHeader
 
 @Composable
@@ -103,6 +111,8 @@ fun SettingsScreen(
     onSoundToggle: (Boolean) -> Unit,
     lightEnabled: Boolean,
     onLightToggle: (Boolean) -> Unit,
+    accelerometerEnabled: Boolean = true,
+    onAccelerometerToggle: (Boolean) -> Unit = {},
     motionSensitivity: Float,
     onMotionSensitivityChange: (Float) -> Unit,
     soundThreshold: Float,
@@ -111,6 +121,22 @@ fun SettingsScreen(
     onPushAlertsToggle: (Boolean) -> Unit,
     savePhotos: Boolean,
     onSavePhotosToggle: (Boolean) -> Unit,
+    flashOnAlert: Boolean = false,
+    onFlashOnAlertToggle: (Boolean) -> Unit = {},
+    wifiEnabled: Boolean = true,
+    onWifiToggle: (Boolean) -> Unit = {},
+    chargerEnabled: Boolean = true,
+    onChargerToggle: (Boolean) -> Unit = {},
+    lowBatteryEnabled: Boolean = true,
+    onLowBatteryToggle: (Boolean) -> Unit = {},
+    heartbeatEnabled: Boolean = false,
+    onHeartbeatToggle: (Boolean) -> Unit = {},
+    heartbeatIntervalMinutes: Int = HeartbeatInterval.DEFAULT_MINUTES,
+    onHeartbeatIntervalChange: (Int) -> Unit = {},
+    monitoringEventsEnabled: Boolean = true,
+    onMonitoringEventsToggle: (Boolean) -> Unit = {},
+    alertCooldownSeconds: Int = 30,
+    onAlertCooldownChange: (Int) -> Unit = {},
     telegramViewModel: TelegramSettingsViewModel = hiltViewModel(),
     matrixViewModel: MatrixSettingsViewModel = hiltViewModel(),
     deletePasswordViewModel: DeletePasswordSettingsViewModel = hiltViewModel()
@@ -268,6 +294,50 @@ fun SettingsScreen(
                     )
                 }
 
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(BackgroundSecondary, RoundedCornerShape(12.dp))
+                        .border(0.5.dp, BorderTertiary, RoundedCornerShape(12.dp))
+                        .padding(12.dp)
+                ) {
+                    Text(
+                        text = "Alert cooldown",
+                        color = TextPrimary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = "Minimum delay between alerts, all sensors combined",
+                        color = TextSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(3 to "3 s", 15 to "15 s", 30 to "30 s", 60 to "1 min", 120 to "2 min").forEach { (value, label) ->
+                            val selected = alertCooldownSeconds == value
+                            Surface(
+                                onClick = { onAlertCooldownChange(value) },
+                                shape = RoundedCornerShape(18.dp),
+                                color = if (selected) NeruppuOrange else Color.Transparent,
+                                border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, BorderTertiary),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (selected) Color.White else TextSecondary,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 8.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
                 SectionTitle("Log deletion")
                 DeletePasswordManagementRow(
                     hasPassword = deletePasswordUiState.hasPassword,
@@ -291,6 +361,63 @@ fun SettingsScreen(
                         onClick = { showMatrixConfig = true }
                     )
                 }
+
+                SectionTitle("Advanced options")
+                SettingsList {
+                    SettingRow(
+                        icon = Icons.AutoMirrored.Filled.DirectionsRun,
+                        label = "Accelerometer",
+                        subLabel = "Detects when the phone is moved",
+                        checked = accelerometerEnabled,
+                        onCheckedChange = onAccelerometerToggle
+                    )
+                    SettingRow(
+                        icon = Icons.Default.WifiOff,
+                        label = "Wi-Fi disconnection",
+                        subLabel = "Alert when Wi-Fi connection is lost",
+                        checked = wifiEnabled,
+                        onCheckedChange = onWifiToggle
+                    )
+                    SettingRow(
+                        icon = Icons.Default.PowerOff,
+                        label = "Charger disconnection",
+                        subLabel = "Alert when charger is unplugged",
+                        checked = chargerEnabled,
+                        onCheckedChange = onChargerToggle
+                    )
+                    SettingRow(
+                        icon = Icons.Default.BatteryAlert,
+                        label = "Low battery",
+                        subLabel = "Alert at 20%, 10% and 5%",
+                        checked = lowBatteryEnabled,
+                        onCheckedChange = onLowBatteryToggle
+                    )
+                    SettingRow(
+                        icon = Icons.Default.NotificationsActive,
+                        label = "Start/stop alerts",
+                        subLabel = "Notify when monitoring starts and stops",
+                        checked = monitoringEventsEnabled,
+                        onCheckedChange = onMonitoringEventsToggle
+                    )
+                    SettingRow(
+                        icon = Icons.Default.FlashOn,
+                        label = "Flash on alert",
+                        subLabel = "3 flashes in 1 s on every alert",
+                        checked = flashOnAlert,
+                        onCheckedChange = onFlashOnAlertToggle
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+                HeartbeatSettingRow(
+                    icon = Icons.Default.Favorite,
+                    label = "Heartbeat",
+                    subLabel = "Periodic alert while monitoring",
+                    checked = heartbeatEnabled,
+                    onCheckedChange = onHeartbeatToggle,
+                    intervalMinutes = heartbeatIntervalMinutes,
+                    onIntervalChange = onHeartbeatIntervalChange
+                )
             }
         }
     }
@@ -670,6 +797,93 @@ fun SettingRow(
             ),
             modifier = Modifier.scale(0.8f)
         )
+    }
+}
+
+@Composable
+fun HeartbeatSettingRow(
+    icon: ImageVector,
+    label: String,
+    subLabel: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    intervalMinutes: Int,
+    onIntervalChange: (Int) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(BackgroundSecondary, RoundedCornerShape(12.dp))
+            .border(0.5.dp, BorderTertiary, RoundedCornerShape(12.dp))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = TextSecondary,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(label, color = TextPrimary, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                Text(subLabel, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+            }
+            androidx.compose.material3.Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                colors = androidx.compose.material3.SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = NeruppuOrange,
+                    uncheckedThumbColor = TextSecondary,
+                    uncheckedTrackColor = BackgroundSecondary,
+                    uncheckedBorderColor = BorderTertiary
+                ),
+                modifier = Modifier.scale(0.8f)
+            )
+        }
+        if (checked) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+            ) {
+                Text(
+                    text = "Interval",
+                    color = TextSecondary,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    HeartbeatInterval.OPTIONS_MINUTES.forEach { value ->
+                        val selected = intervalMinutes == value
+                        Surface(
+                            onClick = { onIntervalChange(value) },
+                            shape = RoundedCornerShape(18.dp),
+                            color = if (selected) NeruppuOrange else Color.Transparent,
+                            border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, BorderTertiary),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = HeartbeatInterval.label(value),
+                                color = if (selected) Color.White else TextSecondary,
+                                style = MaterialTheme.typography.labelMedium,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                maxLines = 1,
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

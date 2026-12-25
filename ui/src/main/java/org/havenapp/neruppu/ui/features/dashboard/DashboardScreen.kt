@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -66,7 +67,8 @@ fun DashboardScreen(
     sessionStartTime: Long = 0L,
     lastGuardedTime: Long = 0L,
     // Camera integration
-    useFrontCamera: Boolean = false
+    useFrontCamera: Boolean = false,
+    cooldownRemainingSeconds: Int = 0
 ) {
     Box(
         modifier = Modifier
@@ -81,7 +83,12 @@ fun DashboardScreen(
             DashboardTopbar()
 
             // Shield Hero Section
-            ShieldHero(isMonitoring = isMonitoring, sessionStartTime = sessionStartTime, lastGuardedTime = lastGuardedTime)
+            ShieldHero(
+                isMonitoring = isMonitoring,
+                sessionStartTime = sessionStartTime,
+                lastGuardedTime = lastGuardedTime,
+                cooldownRemainingSeconds = cooldownRemainingSeconds
+            )
 
             Column(
                 modifier = Modifier
@@ -183,7 +190,12 @@ fun DashboardTopbar() {
 }
 
 @Composable
-fun ShieldHero(isMonitoring: Boolean, sessionStartTime: Long, lastGuardedTime: Long) {
+fun ShieldHero(
+    isMonitoring: Boolean,
+    sessionStartTime: Long,
+    lastGuardedTime: Long,
+    cooldownRemainingSeconds: Int = 0
+) {
     val infiniteTransition = rememberInfiniteTransition(label = "pulse")
     val pulseAlpha by infiniteTransition.animateFloat(
         initialValue = 1f,
@@ -196,12 +208,14 @@ fun ShieldHero(isMonitoring: Boolean, sessionStartTime: Long, lastGuardedTime: L
     )
 
     val currentTime = System.currentTimeMillis()
+    val context = LocalContext.current
     val timeText = when {
         isMonitoring && sessionStartTime > 0 -> {
             val elapsedMs = currentTime - sessionStartTime
             val hours = (elapsedMs / MS_PER_HOUR).toInt()
             val minutes = ((elapsedMs / MS_PER_MINUTE) % 60).toInt()
-            val startTime = java.text.SimpleDateFormat("hh:mm a", java.util.Locale.getDefault()).format(java.util.Date(sessionStartTime))
+            val startTime = android.text.format.DateFormat.getTimeFormat(context)
+                .format(java.util.Date(sessionStartTime))
             "$startTime \u00b7 ${hours}h ${minutes}m active"
         }
         !isMonitoring && lastGuardedTime > 0 -> {
@@ -285,6 +299,38 @@ fun ShieldHero(isMonitoring: Boolean, sessionStartTime: Long, lastGuardedTime: L
                 color = if (isMonitoring) NeruppuGreen else TextSecondary,
                 style = MaterialTheme.typography.labelMedium
             )
+        }
+
+        if (isMonitoring && cooldownRemainingSeconds > 0) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier
+                    .background(NeruppuAmber.copy(alpha = 0.15f), CircleShape)
+                    .border(0.5.dp, NeruppuAmber.copy(alpha = 0.45f), CircleShape)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Timer,
+                    contentDescription = null,
+                    tint = NeruppuAmber,
+                    modifier = Modifier.size(16.dp)
+                )
+                Column {
+                    Text(
+                        text = "Cooldown active",
+                        color = NeruppuAmber,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Next alert possible in $cooldownRemainingSeconds s",
+                        color = TextSecondary,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
         }
     }
 }

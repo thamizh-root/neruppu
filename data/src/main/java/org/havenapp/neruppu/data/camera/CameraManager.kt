@@ -46,6 +46,7 @@ class CameraManager(private val context: Context) {
     private var imageAnalysis: ImageAnalysis? = null
     private var motionAnalyzer: MotionAnalyzer? = null
      
+    private var camera: Camera? = null
     private val mutex = Mutex()
     private var cameraExecutor: ExecutorService = Executors.newSingleThreadExecutor()
      
@@ -103,6 +104,18 @@ class CameraManager(private val context: Context) {
     }
 
     fun getDifferenceMap(): Nothing? = null
+
+    fun setTorch(enabled: Boolean): Boolean {
+        val boundCamera = camera ?: return false
+        return try {
+            if (!boundCamera.cameraInfo.hasFlashUnit()) return false
+            boundCamera.cameraControl.enableTorch(enabled)
+            true
+        } catch (e: Exception) {
+            Log.w("CameraManager", "Unable to toggle torch", e)
+            false
+        }
+    }
 
     fun bindCamera(
         lifecycleOwner: LifecycleOwner,
@@ -174,7 +187,7 @@ class CameraManager(private val context: Context) {
                     CameraSelector.DEFAULT_BACK_CAMERA
                 }
 
-                cameraProvider.bindToLifecycle(
+                camera = cameraProvider.bindToLifecycle(
                     lifecycleOwner,
                     cameraSelector,
                     *useCases.toTypedArray()
@@ -187,12 +200,15 @@ class CameraManager(private val context: Context) {
             } catch (exc: Exception) {
                 Log.e("CameraManager", "CRITICAL: Service-side camera binding failed", exc)
                 isBound = false
+                camera = null
             }
         }
     }
 
 
     fun unbind() {
+        setTorch(false)
+        camera = null
         getCameraProvider { cameraProvider ->
             cameraProvider.unbindAll()
             isBound = false
@@ -209,6 +225,8 @@ class CameraManager(private val context: Context) {
     }
 
     fun release() {
+        setTorch(false)
+        camera = null
         if (!cameraExecutor.isShutdown) {
             cameraExecutor.shutdown()
         }

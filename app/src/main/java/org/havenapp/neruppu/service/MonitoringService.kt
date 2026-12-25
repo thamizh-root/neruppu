@@ -21,10 +21,17 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.os.BatteryManager
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
@@ -33,6 +40,7 @@ import android.os.Process
 import android.util.Log
 import org.havenapp.neruppu.BuildConfig
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
@@ -48,6 +56,9 @@ import org.havenapp.neruppu.data.audio.AudioRecorder
 import org.havenapp.neruppu.data.camera.CameraManager
 import org.havenapp.neruppu.data.sensors.*
 import org.havenapp.neruppu.domain.model.Event
+import org.havenapp.neruppu.domain.util.AlertCooldownGate
+import org.havenapp.neruppu.domain.util.BatteryAlertTracker
+import org.havenapp.neruppu.domain.util.HeartbeatInterval
 import org.havenapp.neruppu.domain.model.SensorType
 import org.havenapp.neruppu.domain.model.SensorEvent
 import org.havenapp.neruppu.domain.model.AlertTarget
@@ -88,6 +99,7 @@ class MonitoringService : LifecycleService() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var sensorsJob: Job? = null
     private var heartbeatJob: Job? = null
+    private var keepAliveJob: Job? = null
     
     private lateinit var accelerometerDriver: AccelerometerDriver
     private lateinit var microphoneDriver: MicrophoneDriver
@@ -112,6 +124,11 @@ class MonitoringService : LifecycleService() {
 
     private val _lastGuardedTime = MutableStateFlow(0L)
     val lastGuardedTime: StateFlow<Long> = _lastGuardedTime
+
+    private val _cooldownRemainingSeconds = MutableStateFlow(0)
+    val cooldownRemainingSeconds: StateFlow<Int> = _cooldownRemainingSeconds
+
+    private var cooldownTickerJob: Job? = null
 
     private val notificationManager by lazy {
         getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -139,21 +156,66 @@ class MonitoringService : LifecycleService() {
                     updatePrefValues()
                     if (key == "audio_threshold") startMicrophoneMonitoring()
                 }
+                "wifi_enabled", "charger_enabled", "low_battery_enabled", "monitoring_events_enabled", "alert_cooldown_seconds", "flash_on_alert" -> {
+                    Log.d("MonitoringService", "Prefs changed ($key), updating values...")
+                    updatePrefValues()
+                    if (key == "wifi_enabled" || key == "charger_enabled" || key == "low_battery_enabled") {
+                        syncExtraSensorListeners()
+                    }
+                }
+                "heartbeat_enabled", "heartbeat_interval_minutes" -> {
+                    Log.d("MonitoringService", "Prefs changed ($key), updating heartbeat...")
+                    updatePrefValues()
+                    syncHeartbeatJob(forceRestart = true)
+                }
+                "accelerometer_enabled" -> {
+                    Log.d("MonitoringService", "Prefs changed ($key), restarting sensor flows...")
+                    updatePrefValues()
+                    restartSensorFlowsIfNeeded()
+                }
             }
         }
     }
 
     private var savePhotosPref = true
+    private var flashOnAlertPref = false
+    private var accelerometerEnabledPref = true
     private var sensitivityPref = 15f
     private var useFrontCameraPref = false
     private var audioThresholdPref = 200f
+    private var cooldownSecondsPref = 30
+    private var wifiEnabledPref = true
+    private var chargerEnabledPref = true
+    private var lowBatteryEnabledPref = true
+    private var heartbeatEnabledPref = false
+    private var monitoringEventsEnabledPref = true
+    private var heartbeatIntervalMinutesPref = HeartbeatInterval.DEFAULT_MINUTES
+
+    private var wifiNetworkCallback: ConnectivityManager.NetworkCallback? = null
+    private var powerDisconnectReceiver: BroadcastReceiver? = null
+    private var batteryReceiver: BroadcastReceiver? = null
+    private var batteryCheckJob: Job? = null
+    private var wifiWasConnected = false
+    private val batteryAlertTracker = BatteryAlertTracker()
 
     private fun updatePrefValues() {
         val prefs = getSharedPreferences("neruppu_prefs", MODE_PRIVATE)
         savePhotosPref = prefs.getBoolean("save_photos", true)
+        flashOnAlertPref = prefs.getBoolean("flash_on_alert", false)
+        accelerometerEnabledPref = prefs.getBoolean("accelerometer_enabled", true)
         sensitivityPref = prefs.getFloat("motion_sensitivity", 15f)
         useFrontCameraPref = prefs.getBoolean("use_front_camera", false)
         audioThresholdPref = prefs.getFloat("audio_threshold", 200f)
+        cooldownSecondsPref = prefs.getInt("alert_cooldown_seconds", 30)
+            .coerceIn(COOLDOWN_MIN_SECONDS, COOLDOWN_MAX_SECONDS)
+        wifiEnabledPref = prefs.getBoolean("wifi_enabled", true)
+        chargerEnabledPref = prefs.getBoolean("charger_enabled", true)
+        lowBatteryEnabledPref = prefs.getBoolean("low_battery_enabled", true)
+        heartbeatEnabledPref = prefs.getBoolean("heartbeat_enabled", false)
+        monitoringEventsEnabledPref = prefs.getBoolean("monitoring_events_enabled", true)
+        heartbeatIntervalMinutesPref = HeartbeatInterval.normalize(
+            prefs.getInt("heartbeat_interval_minutes", HeartbeatInterval.DEFAULT_MINUTES)
+        )
     }
 
     override fun onBind(intent: Intent): IBinder? {
@@ -163,9 +225,34 @@ class MonitoringService : LifecycleService() {
 
     private var isRecordingAudio = AtomicBoolean(false)
     private var lastNoiseTime = 0L
-    private var lastEventTime = ConcurrentHashMap<SensorType, Long>()
+    private val alertCooldownGate = AlertCooldownGate()
+    private var flashAlertJob: Job? = null
     private var microphoneJob: Job? = null
     private var uiSensorsJob: Job? = null
+
+    private fun startCooldownTicker() {
+        cooldownTickerJob?.cancel()
+        cooldownTickerJob = serviceScope.launch {
+            while (isActive && _isMonitoring.value) {
+                updateCooldownRemaining()
+                delay(250)
+            }
+        }
+    }
+
+    private fun stopCooldownTicker() {
+        cooldownTickerJob?.cancel()
+        cooldownTickerJob = null
+        _cooldownRemainingSeconds.value = 0
+    }
+
+    private fun updateCooldownRemaining() {
+        val remaining = alertCooldownGate.remainingMillis(
+            System.currentTimeMillis(),
+            cooldownSecondsPref * 1000L
+        )
+        _cooldownRemainingSeconds.value = ((remaining + 999L) / 1000L).toInt()
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -319,11 +406,250 @@ class MonitoringService : LifecycleService() {
         return START_STICKY
     }
 
+    private fun syncExtraSensorListeners() {
+        val connectivityManager = getSystemService(CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val needWifi = _isMonitoring.value && wifiEnabledPref
+        if (needWifi && connectivityManager != null && wifiNetworkCallback == null) {
+            wifiWasConnected = false
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    wifiWasConnected = true
+                }
+
+                override fun onLost(network: Network) {
+                    val hadWifi = wifiWasConnected
+                    wifiWasConnected = false
+                    if (hadWifi && _isMonitoring.value && wifiEnabledPref) {
+                        Log.i("MonitoringService", "Wi-Fi connection lost")
+                        serviceScope.launch {
+                            handleEvent(SensorType.WIFI, "Wi-Fi connection lost")
+                        }
+                    }
+                }
+            }
+            try {
+                val request = NetworkRequest.Builder()
+                    .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                    .build()
+                connectivityManager.registerNetworkCallback(request, callback)
+                wifiNetworkCallback = callback
+            } catch (e: Exception) {
+                Log.w("MonitoringService", "Unable to register Wi-Fi callback", e)
+            }
+        } else if (!needWifi && wifiNetworkCallback != null) {
+            try {
+                connectivityManager?.unregisterNetworkCallback(wifiNetworkCallback!!)
+            } catch (_: Exception) {
+            }
+            wifiNetworkCallback = null
+            wifiWasConnected = false
+        }
+
+        val needCharger = _isMonitoring.value && chargerEnabledPref
+        if (needCharger && powerDisconnectReceiver == null) {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    if (intent?.action == Intent.ACTION_POWER_DISCONNECTED &&
+                        _isMonitoring.value && chargerEnabledPref
+                    ) {
+                        Log.i("MonitoringService", "Charger disconnected")
+                        serviceScope.launch {
+                            handleEvent(SensorType.POWER, "Charger disconnected")
+                        }
+                    }
+                }
+            }
+            try {
+                ContextCompat.registerReceiver(
+                    this,
+                    receiver,
+                    IntentFilter(Intent.ACTION_POWER_DISCONNECTED),
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+                powerDisconnectReceiver = receiver
+            } catch (e: Exception) {
+                Log.w("MonitoringService", "Unable to register charger receiver", e)
+            }
+        } else if (!needCharger && powerDisconnectReceiver != null) {
+            try {
+                unregisterReceiver(powerDisconnectReceiver)
+            } catch (_: Exception) {
+            }
+            powerDisconnectReceiver = null
+        }
+
+        val needBattery = _isMonitoring.value && lowBatteryEnabledPref
+        if (needBattery && batteryReceiver == null) {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    if (intent?.action == Intent.ACTION_BATTERY_CHANGED) {
+                        handleBatteryIntent(intent)
+                    }
+                }
+            }
+            try {
+                val sticky = ContextCompat.registerReceiver(
+                    this,
+                    receiver,
+                    IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+                batteryReceiver = receiver
+                sticky?.let { handleBatteryIntent(it) }
+            } catch (e: Exception) {
+                Log.w("MonitoringService", "Unable to register battery receiver", e)
+            }
+        } else if (!needBattery && batteryReceiver != null) {
+            try {
+                unregisterReceiver(batteryReceiver)
+            } catch (_: Exception) {
+            }
+            batteryReceiver = null
+        }
+
+        syncBatteryCheckJob(needBattery)
+        syncHeartbeatJob()
+    }
+
+    private fun syncBatteryCheckJob(needBattery: Boolean) {
+        if (!needBattery) {
+            batteryCheckJob?.cancel()
+            batteryCheckJob = null
+            return
+        }
+        if (batteryCheckJob?.isActive == true) return
+        batteryCheckJob = serviceScope.launch {
+            while (isActive && _isMonitoring.value && lowBatteryEnabledPref) {
+                delay(BATTERY_CHECK_INTERVAL_MS)
+                if (_isMonitoring.value && lowBatteryEnabledPref) {
+                    checkBatteryLevel()
+                }
+            }
+        }
+    }
+
+    private fun checkBatteryLevel() {
+        val batteryManager = getSystemService(Context.BATTERY_SERVICE) as? BatteryManager ?: return
+        val percent = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        if (percent !in 0..100) return
+        val status = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_STATUS)
+        val charging = batteryManager.isCharging ||
+            status == BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == BatteryManager.BATTERY_STATUS_FULL
+        processBatteryLevel(percent, charging)
+    }
+
+    private fun handleBatteryIntent(intent: Intent) {
+        if (!_isMonitoring.value || !lowBatteryEnabledPref) return
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+        val percent = if (level >= 0 && scale > 0) {
+            (level * 100) / scale
+        } else {
+            (getSystemService(Context.BATTERY_SERVICE) as? BatteryManager)
+                ?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
+        }
+        if (percent !in 0..100) return
+
+        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+        val charging = plugged ||
+            status == BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == BatteryManager.BATTERY_STATUS_FULL
+        processBatteryLevel(percent, charging)
+    }
+
+    private fun processBatteryLevel(percent: Int, charging: Boolean) {
+        if (!_isMonitoring.value || !lowBatteryEnabledPref) return
+        val threshold = batteryAlertTracker.update(percent, charging) ?: return
+
+        Log.i("MonitoringService", "Low battery threshold reached: $percent% (threshold $threshold%)")
+        serviceScope.launch {
+            if (_isMonitoring.value && lowBatteryEnabledPref) {
+                handleEvent(
+                    type = SensorType.BATTERY,
+                    description = "Battery low: $percent% (threshold $threshold%)",
+                    bypassCooldown = true
+                )
+            }
+        }
+    }
+
+    private fun syncHeartbeatJob(forceRestart: Boolean = false) {
+        val needHeartbeat = _isMonitoring.value && heartbeatEnabledPref
+        if (!needHeartbeat) {
+            keepAliveJob?.cancel()
+            keepAliveJob = null
+            return
+        }
+        if (keepAliveJob?.isActive == true && !forceRestart) return
+        keepAliveJob?.cancel()
+        val intervalMs = HeartbeatInterval.normalize(heartbeatIntervalMinutesPref) * 60_000L
+        keepAliveJob = serviceScope.launch {
+            while (isActive && _isMonitoring.value && heartbeatEnabledPref) {
+                delay(intervalMs)
+                if (_isMonitoring.value && heartbeatEnabledPref) {
+                    Log.i("MonitoringService", "Heartbeat interval reached")
+                    handleEvent(
+                        type = SensorType.HEARTBEAT,
+                        description = "Neruppu is still running",
+                        bypassCooldown = true
+                    )
+                }
+            }
+        }
+    }
+
+    private fun releaseExtraSensorListeners() {
+        wifiNetworkCallback?.let { callback ->
+            try {
+                (getSystemService(CONNECTIVITY_SERVICE) as? ConnectivityManager)
+                    ?.unregisterNetworkCallback(callback)
+            } catch (_: Exception) {
+            }
+        }
+        wifiNetworkCallback = null
+        wifiWasConnected = false
+        powerDisconnectReceiver?.let { receiver ->
+            try {
+                unregisterReceiver(receiver)
+            } catch (_: Exception) {
+            }
+        }
+        powerDisconnectReceiver = null
+        batteryReceiver?.let { receiver ->
+            try {
+                unregisterReceiver(receiver)
+            } catch (_: Exception) {
+            }
+        }
+        batteryReceiver = null
+        batteryCheckJob?.cancel()
+        batteryCheckJob = null
+        keepAliveJob?.cancel()
+        keepAliveJob = null
+    }
+
+    private fun restartSensorFlowsIfNeeded() {
+        if (!_isMonitoring.value && !_uiActive.value) return
+        microphoneJob?.cancel()
+        microphoneJob = null
+        uiSensorsJob?.cancel()
+        uiSensorsJob = null
+        sensorsJob?.cancel()
+        sensorsJob = null
+        startMonitoring()
+    }
+
     fun toggleMonitoring() {
         val now = System.currentTimeMillis()
         _isMonitoring.value = !_isMonitoring.value
         if (_isMonitoring.value) {
             Log.d("MonitoringService", "Monitoring ACTIVATED")
+            alertCooldownGate.reset()
+            batteryAlertTracker.reset()
+            updateCooldownRemaining()
+            startCooldownTicker()
             _sessionStartTime.value = now
             getSharedPreferences("neruppu_prefs", MODE_PRIVATE)
                 .edit()
@@ -334,6 +660,7 @@ class MonitoringService : LifecycleService() {
             updateNotification()
         } else {
             Log.d("MonitoringService", "Monitoring DEACTIVATED")
+            stopCooldownTicker()
             _lastGuardedTime.value = now
             getSharedPreferences("neruppu_prefs", MODE_PRIVATE)
                 .edit()
@@ -343,7 +670,40 @@ class MonitoringService : LifecycleService() {
             stopWakeLockIfNeeded()
             updateNotification()
         }
+        syncExtraSensorListeners()
         startMonitoringIfNeeded()
+        if (monitoringEventsEnabledPref) {
+            val type = if (_isMonitoring.value) SensorType.MONITORING_START else SensorType.MONITORING_STOP
+            val description = if (_isMonitoring.value) {
+                buildMonitoringStartDescription()
+            } else {
+                "Monitoring stopped"
+            }
+            serviceScope.launch {
+                handleEvent(type, description, bypassCooldown = true)
+            }
+        }
+    }
+
+    private fun buildMonitoringStartDescription(): String {
+        val prefs = getSharedPreferences("neruppu_prefs", MODE_PRIVATE)
+        val monitors = listOf(
+            "Motion detection" to prefs.getBoolean("motion_enabled", true),
+            "Acoustic monitor" to prefs.getBoolean("sound_enabled", true),
+            "Luminosity" to prefs.getBoolean("light_enabled", false),
+            "Accelerometer" to prefs.getBoolean("accelerometer_enabled", true),
+            "Wi-Fi disconnection" to prefs.getBoolean("wifi_enabled", true),
+            "Charger disconnection" to prefs.getBoolean("charger_enabled", true),
+            "Low battery" to prefs.getBoolean("low_battery_enabled", true),
+            "Heartbeat" to prefs.getBoolean("heartbeat_enabled", false)
+        )
+        val enabled = monitors.filter { it.second }.map { it.first }
+        val disabled = monitors.filterNot { it.second }.map { it.first }
+        return buildString {
+            append("Monitoring started")
+            append("\nEnabled: ").append(enabled.joinToString(", ").ifEmpty { "none" })
+            append("\nDisabled: ").append(disabled.joinToString(", ").ifEmpty { "none" })
+        }
     }
 
     private fun stopMonitoring() {
@@ -363,6 +723,10 @@ class MonitoringService : LifecycleService() {
         uiSensorsJob = null
         sensorsJob?.cancel()
         sensorsJob = null
+        isRecordingAudio.set(false)
+        _audioLevel.value = 0f
+        _lightLevel.value = 0f
+        releaseExtraSensorListeners()
     }
 
 
@@ -398,32 +762,41 @@ class MonitoringService : LifecycleService() {
             sensorsJob = serviceScope.launch {
                 Log.v("MonitoringService", "Launching sensor flows...")
                 
-                val accelerometerFlow = accelerometerDriver.observeMotion()
-                    .buffer()
-                    .onEach { magnitude ->
-                        Log.v("MonitoringService", "Motion event received")
-                        serviceScope.launch {
-                            handleEvent(SensorType.ACCELEROMETER, "Physical motion detected: Magnitude $magnitude")
+                if (accelerometerEnabledPref) {
+                    val accelerometerFlow = accelerometerDriver.observeMotion()
+                        .buffer()
+                        .onEach { magnitude ->
+                            Log.v("MonitoringService", "Motion event received")
+                            if (_isMonitoring.value) {
+                                serviceScope.launch {
+                                    handleEvent(SensorType.ACCELEROMETER, "Physical motion detected: Magnitude $magnitude")
+                                }
+                            }
                         }
-                    }
+                    launch { accelerometerFlow.collect() }
+                }
 
                 val lightFlow = lightSensorDriver.observeLightChanges()
                     .buffer()
                     .onEach { lux ->
                         _lightLevel.value = lux
                         Log.v("MonitoringService", "Light event received")
-                        serviceScope.launch {
-                            handleEvent(SensorType.LIGHT, "Light change detected: $lux lux")
+                        if (_isMonitoring.value) {
+                            serviceScope.launch {
+                                handleEvent(SensorType.LIGHT, "Light change detected: $lux lux")
+                            }
                         }
                     }
-
-                launch { accelerometerFlow.collect() }
                 launch { lightFlow.collect() }
                 
                 // Significant Motion Monitoring (Ultra-low power wakeups)
-                launch {
-                    significantMotionDriver.observeSignificantMotion().collect {
-                        handleEvent(SensorType.ACCELEROMETER, "Significant motion detected (hardware trigger)")
+                if (accelerometerEnabledPref) {
+                    launch {
+                        significantMotionDriver.observeSignificantMotion().collect {
+                            if (_isMonitoring.value) {
+                                handleEvent(SensorType.ACCELEROMETER, "Significant motion detected (hardware trigger)")
+                            }
+                        }
                     }
                 }
                 
@@ -553,18 +926,26 @@ class MonitoringService : LifecycleService() {
         }
     }
 
-    private suspend fun handleEvent(type: SensorType, description: String): Long {
+    private suspend fun handleEvent(
+        type: SensorType,
+        description: String,
+        bypassCooldown: Boolean = false
+    ): Long {
         println("Neruppu: handleEvent type=$type")
         val now = System.currentTimeMillis()
-        val lastTime = lastEventTime[type] ?: 0L
-        
-        // Cooldown: 3 seconds for the same type, unless it's a microphone event which has its own logic
-        if (type != SensorType.MICROPHONE && now - lastTime < 3000) {
-            Log.d("MonitoringService", "Event suppressed by cooldown: $type")
-            return -1
+
+        // Global cooldown across all sensors; suppressed detections create no event, media or alert.
+        // Battery and heartbeat alerts must still be delivered during a cooldown.
+        if (!bypassCooldown) {
+            if (!alertCooldownGate.tryAcquire(now, cooldownSecondsPref * 1000L)) {
+                Log.d("MonitoringService", "Event suppressed by global cooldown: $type")
+                return -1
+            }
+            updateCooldownRemaining()
         }
-        
-        lastEventTime[type] = now
+        if (flashOnAlertPref) {
+            triggerFlashOnAlert()
+        }
 
         Log.i("MonitoringService", ">>> TRIGGERING EVENT: $type - $description")
         
@@ -631,6 +1012,23 @@ class MonitoringService : LifecycleService() {
         return id
     }
 
+    private fun triggerFlashOnAlert() {
+        flashAlertJob?.cancel()
+        flashAlertJob = serviceScope.launch {
+            try {
+                repeat(3) { index ->
+                    if (!flashOnAlertPref) return@launch
+                    cameraManager.setTorch(true)
+                    delay(150)
+                    cameraManager.setTorch(false)
+                    if (index < 2) delay(150)
+                }
+            } finally {
+                cameraManager.setTorch(false)
+            }
+        }
+    }
+
     private fun createNotificationChannel() {
         val channel = NotificationChannel(
             CHANNEL_ID,
@@ -688,8 +1086,15 @@ class MonitoringService : LifecycleService() {
             .unregisterOnSharedPreferenceChangeListener(prefsListener)
         stopWakeLockIfNeeded()
         heartbeatJob?.cancel()
+        keepAliveJob?.cancel()
         sensorsJob?.cancel()
         uiSensorsJob?.cancel()
+        microphoneJob?.cancel()
+        isRecordingAudio.set(false)
+        flashAlertJob?.cancel()
+        releaseExtraSensorListeners()
+        cameraManager.setTorch(false)
+        stopCooldownTicker()
         serviceScope.cancel()
         cameraManager.release()
     }
@@ -698,5 +1103,8 @@ class MonitoringService : LifecycleService() {
         const val NOTIFICATION_ID = 1
         const val CHANNEL_ID = "monitoring_channel"
         const val ACTION_STOP_SERVICE = "org.havenapp.neruppu.STOP_SERVICE"
+        private const val COOLDOWN_MIN_SECONDS = 3
+        private const val COOLDOWN_MAX_SECONDS = 120
+        private const val BATTERY_CHECK_INTERVAL_MS = 60_000L
     }
 }
