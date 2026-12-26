@@ -119,6 +119,7 @@ class SettingsScreenTest {
         }
 
         composeTestRule.onNodeWithText("Motion detection").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Detects movement in camera view").assertIsDisplayed()
     }
 }
 
