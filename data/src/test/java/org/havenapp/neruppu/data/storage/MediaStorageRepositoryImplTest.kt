@@ -133,21 +133,7 @@ class MediaStorageRepositoryImplTest {
     }
 
     @Test
-    fun `TC-MSR-05 enforce limit keeps newest media even below quota`() = runBlocking {
-        val newest = writeFile("captures/newest.jpg", 300, System.currentTimeMillis() - 1_000)
-        coEvery { eventDao.getAllEvents() } returns listOf(event(1L, 1_000L, media = newest))
-        val cleared = mutableListOf<Long>()
-        coEvery { eventDao.clearEventMedia(any()) } answers { cleared.add(firstArg()) }
-
-        val freed = repository.enforceStorageLimit(limitBytes = 100)
-
-        assertEquals(0L, freed)
-        assertTrue(cleared.isEmpty())
-        assertTrue(newest.exists())
-    }
-
-    @Test
-    fun `TC-MSR-06 pending uploads are evicted after already uploaded media`() = runBlocking {
+    fun `TC-MSR-05 enforce limit deletes oldest media regardless of upload status`() = runBlocking {
         val now = System.currentTimeMillis()
         val pendingOlder = writeFile("captures/pending.jpg", 100, now - 300_000)
         val uploadedNewer = writeFile("captures/uploaded.jpg", 100, now - 200_000)
@@ -161,34 +147,56 @@ class MediaStorageRepositoryImplTest {
         val cleared = mutableListOf<Long>()
         coEvery { eventDao.clearEventMedia(any()) } answers { cleared.add(firstArg()) }
 
-        repository.enforceStorageLimit(limitBytes = 100)
+        repository.enforceStorageLimit(limitBytes = 250)
 
-        assertEquals(listOf(2L, 1L), cleared)
-        assertFalse(uploadedNewer.exists())
+        assertEquals(listOf(1L), cleared)
         assertFalse(pendingOlder.exists())
+        assertTrue(uploadedNewer.exists())
         assertTrue(newest.exists())
     }
 
     @Test
-    fun `TC-MSR-07 protected event media is kept during cleanup`() = runBlocking {
+    fun `TC-MSR-06 enforce limit continues oldest first when still over quota`() = runBlocking {
         val now = System.currentTimeMillis()
-        val protected = writeFile("captures/old.jpg", 100, now - 300_000)
-        val newer = writeFile("captures/newer.jpg", 100, now - 200_000)
-        val newest = writeFile("captures/newest.jpg", 100, now - 100_000)
+        val oldest = writeFile("captures/oldest.jpg", 100, now - 200_000)
+        val newest = writeFile("captures/newest.jpg", 200, now - 100_000)
         val events = listOf(
-            event(1L, now - 300_000, media = protected),
-            event(2L, now - 200_000, media = newer),
-            event(3L, now - 100_000, media = newest)
+            event(1L, now - 200_000, media = oldest),
+            event(2L, now - 100_000, media = newest)
         )
         coEvery { eventDao.getAllEvents() } returns events
         val cleared = mutableListOf<Long>()
         coEvery { eventDao.clearEventMedia(any()) } answers { cleared.add(firstArg()) }
 
-        repository.enforceStorageLimit(limitBytes = 100, protectedEventId = 1L)
+        val freed = repository.enforceStorageLimit(limitBytes = 150)
 
-        assertEquals(listOf(2L), cleared)
-        assertTrue(protected.exists())
-        assertFalse(newer.exists())
+        assertEquals(300L, freed)
+        assertEquals(listOf(1L, 2L), cleared)
+        assertFalse(oldest.exists())
+        assertFalse(newest.exists())
+        assertEquals(0L, repository.getStorageUsageBytes())
+    }
+
+    @Test
+    fun `TC-MSR-07 enforce limit removes image and audio of oldest event`() = runBlocking {
+        val now = System.currentTimeMillis()
+        val image = writeFile("captures/old.jpg", 100, now - 200_000)
+        val audio = writeFile("audio_captures/old.mp4", 50, now - 200_000)
+        val newest = writeFile("captures/newest.jpg", 200, now - 100_000)
+        val events = listOf(
+            event(1L, now - 200_000, media = image, audio = audio),
+            event(2L, now - 100_000, media = newest)
+        )
+        coEvery { eventDao.getAllEvents() } returns events
+        val cleared = mutableListOf<Long>()
+        coEvery { eventDao.clearEventMedia(any()) } answers { cleared.add(firstArg()) }
+
+        val freed = repository.enforceStorageLimit(limitBytes = 250)
+
+        assertEquals(150L, freed)
+        assertEquals(listOf(1L), cleared)
+        assertFalse(image.exists())
+        assertFalse(audio.exists())
         assertTrue(newest.exists())
     }
 

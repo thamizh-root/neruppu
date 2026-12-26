@@ -119,8 +119,6 @@ class MediaUploadRepositoryImpl @Inject constructor(
                             uploadedAt = null,
                             failureReason = "Image upload failed: $error"
                         )
-                    } else {
-                        deleteMediaFile(mediaUri)
                     }
                 }
             }
@@ -164,8 +162,6 @@ class MediaUploadRepositoryImpl @Inject constructor(
                             uploadedAt = null,
                             failureReason = "Audio upload failed: $error"
                         )
-                    } else {
-                        deleteMediaFile(audioUri)
                     }
                 }
             }
@@ -202,32 +198,6 @@ class MediaUploadRepositoryImpl @Inject constructor(
             path.endsWith(".mp4", ignoreCase = true) -> "audio/mp4"
             path.endsWith(".m4a", ignoreCase = true) -> "audio/mp4"
             else -> "application/octet-stream"
-        }
-    }
-
-    private fun deleteMediaFile(path: String) {
-        val file = File(path)
-        if (!file.exists()) {
-            if (BuildConfig.DEBUG) {
-                Log.d("MediaUploadRepository", "Media file already missing: $path")
-            }
-            return
-        }
-
-        try {
-            if (file.delete()) {
-                if (BuildConfig.DEBUG) {
-                    Log.d("MediaUploadRepository", "Deleted media file: $path")
-                }
-            } else {
-                if (BuildConfig.DEBUG) {
-                    Log.w("MediaUploadRepository", "Failed to delete media file: $path")
-                }
-            }
-        } catch (e: Exception) {
-            if (BuildConfig.DEBUG) {
-                Log.w("MediaUploadRepository", "Failed to delete media file: $path", e)
-            }
         }
     }
 }

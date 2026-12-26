@@ -225,12 +225,11 @@ class MonitoringService : LifecycleService() {
         }
     }
 
-    private fun enforceStorageLimit(protectedEventId: Long? = null) {
+    private fun enforceStorageLimit() {
         serviceScope.launch {
             runCatching {
                 mediaStorageRepository.enforceStorageLimit(
-                    limitBytes = MediaStorageLimit.bytesFor(mediaStorageLimitMbPref),
-                    protectedEventId = protectedEventId
+                    MediaStorageLimit.bytesFor(mediaStorageLimitMbPref)
                 )
             }.onFailure { error ->
                 Log.w("MonitoringService", "Storage limit enforcement failed", error)
@@ -584,7 +583,7 @@ class MonitoringService : LifecycleService() {
                         } catch (e: Exception) {
                             Log.w("MonitoringService", "Failed to delete temp audio file", e)
                         }
-                        enforceStorageLimit(protectedEventId = eventId)
+                        enforceStorageLimit()
                         if (alertTargetRepository.activeTarget != AlertTarget.NONE) {
                             mediaUploadRepository.enqueueUpload(eventId)
                         }
@@ -649,7 +648,7 @@ class MonitoringService : LifecycleService() {
         }
 
         if (id > 0) {
-            enforceStorageLimit(protectedEventId = id)
+            enforceStorageLimit()
         }
 
         if (id > 0 && type != SensorType.MICROPHONE && alertTargetRepository.activeTarget != AlertTarget.NONE) {

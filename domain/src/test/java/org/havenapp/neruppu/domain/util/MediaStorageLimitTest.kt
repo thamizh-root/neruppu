@@ -25,7 +25,7 @@ class MediaStorageLimitTest {
     @Test
     fun `TC-STL-01 default limit and presets are defined`() {
         assertEquals(500, MediaStorageLimit.DEFAULT_MB)
-        assertEquals(listOf(250, 500, 1024, 2048), MediaStorageLimit.PRESETS_MB)
+        assertEquals(listOf(100, 500, 1024), MediaStorageLimit.PRESETS_MB)
     }
 
     @Test
@@ -37,14 +37,13 @@ class MediaStorageLimitTest {
     @Test
     fun `TC-STL-03 sanitizes unknown limit to default`() {
         assertEquals(500, MediaStorageLimit.sanitize(9999))
-        assertEquals(250, MediaStorageLimit.sanitize(250))
+        assertEquals(100, MediaStorageLimit.sanitize(100))
     }
 
     @Test
     fun `TC-STL-04 formats preset labels`() {
-        assertEquals("250 MB", MediaStorageLimit.label(250))
+        assertEquals("100 MB", MediaStorageLimit.label(100))
         assertEquals("500 MB", MediaStorageLimit.label(500))
         assertEquals("1 GB", MediaStorageLimit.label(1024))
-        assertEquals("2 GB", MediaStorageLimit.label(2048))
     }
 }

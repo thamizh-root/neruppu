@@ -29,8 +29,5 @@ interface MediaStorageRepository {
     suspend fun cleanupOrphanedMedia(
         gracePeriodMs: Long = MediaStorageLimit.ORPHAN_GRACE_PERIOD_MS
     ): Int
-    suspend fun enforceStorageLimit(
-        limitBytes: Long,
-        protectedEventId: Long? = null
-    ): Long
+    suspend fun enforceStorageLimit(limitBytes: Long): Long
 }

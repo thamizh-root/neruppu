@@ -21,12 +21,13 @@ import android.content.Context
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.havenapp.neruppu.data.BuildConfig
 import org.havenapp.neruppu.data.local.dao.EventDao
 import org.havenapp.neruppu.data.local.entity.EventEntity
 import org.havenapp.neruppu.domain.model.MediaFile
-import org.havenapp.neruppu.domain.model.UploadStatus
 import org.havenapp.neruppu.domain.repository.MediaStorageRepository
 import org.havenapp.neruppu.domain.util.MediaStorageLimit
 import java.io.File
@@ -39,6 +40,8 @@ class MediaStorageRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val eventDao: EventDao
 ) : MediaStorageRepository {
+
+    private val storageMutex = Mutex()
 
     override suspend fun saveImage(
         jpegBytes: ByteArray,
@@ -88,50 +91,47 @@ class MediaStorageRepositoryImpl @Inject constructor(
 
     override suspend fun cleanupOrphanedMedia(gracePeriodMs: Long): Int =
         withContext(Dispatchers.IO) {
-            val events = eventDao.getAllEvents()
-            val referenced = referencePaths(events)
-            deleteOrphanFiles(referenced, gracePeriodMs)
+            storageMutex.withLock {
+                val events = eventDao.getAllEvents()
+                val referenced = referencePaths(events)
+                deleteOrphanFiles(referenced, gracePeriodMs)
+            }
         }
 
-    override suspend fun enforceStorageLimit(
-        limitBytes: Long,
-        protectedEventId: Long?
-    ): Long = withContext(Dispatchers.IO) {
-        if (limitBytes <= 0L) return@withContext 0L
+    override suspend fun enforceStorageLimit(limitBytes: Long): Long =
+        withContext(Dispatchers.IO) {
+            storageMutex.withLock {
+                if (limitBytes <= 0L) return@withLock 0L
 
-        val events = eventDao.getAllEvents()
-        val referenced = referencePaths(events)
-        deleteOrphanFiles(referenced, MediaStorageLimit.ORPHAN_GRACE_PERIOD_MS)
+                val events = eventDao.getAllEvents()
+                val referenced = referencePaths(events)
+                deleteOrphanFiles(referenced, MediaStorageLimit.ORPHAN_GRACE_PERIOD_MS)
 
-        var usedBytes = calculateStorageUsageBytes()
-        if (usedBytes <= limitBytes) return@withContext 0L
+                var usedBytes = calculateStorageUsageBytes()
+                if (usedBytes <= limitBytes) return@withLock 0L
 
-        val mediaEvents = events.filter { it.mediaUri != null || it.audioUri != null }
-        val newestMediaEventId = mediaEvents.maxByOrNull { it.timestamp }?.id
-        val candidates = mediaEvents
-            .filterNot { it.id == protectedEventId || it.id == newestMediaEventId }
-            .sortedWith(
-                compareBy<EventEntity> { it.uploadStatus == UploadStatus.PENDING }
-                    .thenBy { it.timestamp }
-            )
+                val candidates = events
+                    .filter { it.mediaUri != null || it.audioUri != null }
+                    .sortedBy { it.timestamp }
 
-        var freedBytes = 0L
-        for (event in candidates) {
-            if (usedBytes <= limitBytes) break
-            val removedBytes = deleteEventMedia(event) ?: continue
-            eventDao.clearEventMedia(event.id)
-            usedBytes -= removedBytes
-            freedBytes += removedBytes
+                var freedBytes = 0L
+                for (event in candidates) {
+                    if (usedBytes <= limitBytes) break
+                    val removedBytes = deleteEventMedia(event) ?: continue
+                    eventDao.clearEventMedia(event.id)
+                    freedBytes += removedBytes
+                    usedBytes = calculateStorageUsageBytes()
+                }
+
+                if (freedBytes > 0 && BuildConfig.DEBUG) {
+                    Log.d(
+                        "MediaStorageRepository",
+                        "Storage cleanup freed $freedBytes bytes; usage=$usedBytes limit=$limitBytes"
+                    )
+                }
+                freedBytes
+            }
         }
-
-        if (freedBytes > 0 && BuildConfig.DEBUG) {
-            Log.d(
-                "MediaStorageRepository",
-                "Storage cleanup freed $freedBytes bytes; usage=$usedBytes limit=$limitBytes"
-            )
-        }
-        freedBytes
-    }
 
     private fun capturesDir(): File = File(context.filesDir, "captures")
 

@@ -21,7 +21,7 @@ object MediaStorageLimit {
     const val DEFAULT_MB = 500
     const val ORPHAN_GRACE_PERIOD_MS = 60_000L
 
-    val PRESETS_MB: List<Int> = listOf(250, 500, 1024, 2048)
+    val PRESETS_MB: List<Int> = listOf(100, 500, 1024)
 
     fun bytesFor(megabytes: Int): Long = megabytes.toLong() * 1024L * 1024L
 

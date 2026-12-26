@@ -84,7 +84,7 @@ class MediaUploadRepositoryTest {
     }
 
     @Test
-    fun `TC-MUP-02 Telegram success updates status and deletes file`() = runBlocking {
+    fun `TC-MUP-02 Telegram success updates status and keeps file`() = runBlocking {
         val event = Event(
             id = 1L,
             sensorType = SensorType.CAMERA_MOTION,
@@ -110,7 +110,7 @@ class MediaUploadRepositoryTest {
             failureReason = null
         ) }
         assertEquals(testFile.absolutePath, (payloadSlot.captured as AlertPayload.MediaAlert).mediaFile.absolutePath)
-        assertFalse(testFile.exists())
+        assertTrue(testFile.exists())
     }
 
     @Test
@@ -167,7 +167,7 @@ class MediaUploadRepositoryTest {
             uploadedAt = any(),
             failureReason = null
         ) }
-        assertFalse(testFile.exists())
+        assertTrue(testFile.exists())
     }
 
     @Test
@@ -221,7 +221,7 @@ class MediaUploadRepositoryTest {
         val result = mediaUploadRepository.uploadPendingEvents()
 
         assertTrue(result)
-        // Verify both files were deleted after successful upload
+        // Both files stay local after successful upload
         coVerify(exactly = 2) { telegramTransport.send(any()) }
         coVerify { sensorRepository.updateEventUploadStatus(
             eventId = 1L,
@@ -230,7 +230,7 @@ class MediaUploadRepositoryTest {
             uploadedAt = any(),
             failureReason = null
         ) }
-        assertFalse(imageFile.exists())
-        assertFalse(audioFile.exists())
+        assertTrue(imageFile.exists())
+        assertTrue(audioFile.exists())
     }
 }
