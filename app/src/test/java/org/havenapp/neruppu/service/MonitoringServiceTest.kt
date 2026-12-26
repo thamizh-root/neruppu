@@ -26,11 +26,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.havenapp.neruppu.data.camera.CameraManager
+import org.havenapp.neruppu.domain.model.AlertTarget
 import org.havenapp.neruppu.domain.model.SensorType
+import org.havenapp.neruppu.domain.repository.AlertTargetRepository
 import org.havenapp.neruppu.domain.repository.MediaUploadRepository
 import org.havenapp.neruppu.domain.repository.SensorRepository
 import org.havenapp.neruppu.domain.usecase.AttachAudioToEventUseCase
 import org.havenapp.neruppu.domain.usecase.HandleSensorEventUseCase
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -66,6 +69,7 @@ class MonitoringServiceTest {
     private val handleUseCase = mockk<HandleSensorEventUseCase>(relaxed = true)
     private val attachUseCase = mockk<AttachAudioToEventUseCase>(relaxed = true)
     private val mediaUploadRepository = mockk<MediaUploadRepository>(relaxed = true)
+    private val alertTargetRepository = mockk<AlertTargetRepository>(relaxed = true)
     private val cameraManager = mockk<CameraManager>(relaxed = true)
 
     private lateinit var service: MonitoringService
@@ -82,6 +86,7 @@ class MonitoringServiceTest {
 
         coEvery { handleUseCase.execute(any()) } returns Result.success(1L)
         coEvery { mediaUploadRepository.enqueueUpload(any()) } just Runs
+        every { alertTargetRepository.activeTarget } returns AlertTarget.TELEGRAM
 
         val controller = Robolectric.buildService(MonitoringService::class.java)
         service = controller.get()
@@ -89,7 +94,7 @@ class MonitoringServiceTest {
         controller.create()
         
         // Manual injection AFTER create() to overwrite Hilt's real objects
-        val fieldNames = listOf("cameraManager", "sensorRepository", "handleSensorEventUseCase", "attachAudioToEventUseCase", "mediaUploadRepository", "serviceScope", "savePhotosPref")
+        val fieldNames = listOf("cameraManager", "sensorRepository", "handleSensorEventUseCase", "attachAudioToEventUseCase", "mediaUploadRepository", "alertTargetRepository", "serviceScope", "savePhotosPref")
         fieldNames.forEach { name ->
             val field = MonitoringService::class.java.getDeclaredField(name)
             field.isAccessible = true
@@ -99,6 +104,7 @@ class MonitoringServiceTest {
                 "handleSensorEventUseCase" -> field.set(service, handleUseCase)
                 "attachAudioToEventUseCase" -> field.set(service, attachUseCase)
                 "mediaUploadRepository" -> field.set(service, mediaUploadRepository)
+                "alertTargetRepository" -> field.set(service, alertTargetRepository)
                 "serviceScope" -> field.set(service, CoroutineScope(testDispatcher + SupervisorJob()))
                 "savePhotosPref" -> field.set(service, false)
             }
@@ -121,6 +127,34 @@ class MonitoringServiceTest {
         
         coVerify(exactly = 1) { handleUseCase.execute(any()) }
         coVerify(exactly = 1) { mediaUploadRepository.enqueueUpload(1L) }
+        assertEquals(SensorType.CAMERA_MOTION, service.cooldownSource.value)
+        assertTrue(service.cooldownRemainingSeconds.value > 0)
+    }
+
+    @Test
+    fun `TC-SVC-COOL-01 Start and stop events arm cooldown with their source`() = runTest(testDispatcher) {
+        service.toggleMonitoring()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+
+        assertEquals(SensorType.MONITORING_START, service.cooldownSource.value)
+        assertTrue(service.cooldownRemainingSeconds.value > 0)
+        coVerify(exactly = 1) { handleUseCase.execute(any()) }
+
+        // A sensor event arriving during the start-event cooldown must be suppressed.
+        val motionIntent = Intent(RuntimeEnvironment.getApplication(), MonitoringService::class.java).apply {
+            action = "TRIGGER_MOTION_EVENT"
+            putExtra("motion_level", 20.0)
+        }
+        service.onStartCommand(motionIntent, 0, 1)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        coVerify(exactly = 1) { handleUseCase.execute(any()) }
+        assertEquals(SensorType.MONITORING_START, service.cooldownSource.value)
+
+        service.toggleMonitoring()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+
+        assertEquals(SensorType.MONITORING_STOP, service.cooldownSource.value)
+        assertTrue(service.cooldownRemainingSeconds.value > 0)
     }
 
     @Test

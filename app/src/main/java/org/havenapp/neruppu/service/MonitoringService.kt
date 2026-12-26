@@ -128,6 +128,9 @@ class MonitoringService : LifecycleService() {
     private val _cooldownRemainingSeconds = MutableStateFlow(0)
     val cooldownRemainingSeconds: StateFlow<Int> = _cooldownRemainingSeconds
 
+    private val _cooldownSource = MutableStateFlow<SensorType?>(null)
+    val cooldownSource: StateFlow<SensorType?> = _cooldownSource
+
     private var cooldownTickerJob: Job? = null
 
     private val notificationManager by lazy {
@@ -244,6 +247,7 @@ class MonitoringService : LifecycleService() {
         cooldownTickerJob?.cancel()
         cooldownTickerJob = null
         _cooldownRemainingSeconds.value = 0
+        _cooldownSource.value = null
     }
 
     private fun updateCooldownRemaining() {
@@ -251,7 +255,18 @@ class MonitoringService : LifecycleService() {
             System.currentTimeMillis(),
             cooldownSecondsPref * 1000L
         )
-        _cooldownRemainingSeconds.value = ((remaining + 999L) / 1000L).toInt()
+        val remainingSeconds = ((remaining + 999L) / 1000L).toInt()
+        _cooldownRemainingSeconds.value = remainingSeconds
+        if (remainingSeconds == 0) {
+            _cooldownSource.value = null
+        }
+    }
+
+    private fun armCooldown(source: SensorType, nowMillis: Long = System.currentTimeMillis()) {
+        alertCooldownGate.reset()
+        alertCooldownGate.tryAcquire(nowMillis, cooldownSecondsPref * 1000L)
+        _cooldownSource.value = source
+        updateCooldownRemaining()
     }
 
     override fun onCreate() {
@@ -670,17 +685,20 @@ class MonitoringService : LifecycleService() {
             stopWakeLockIfNeeded()
             updateNotification()
         }
+        val transitionType = if (_isMonitoring.value) SensorType.MONITORING_START else SensorType.MONITORING_STOP
+        val transitionDescription = if (_isMonitoring.value) {
+            buildMonitoringStartDescription()
+        } else {
+            "Monitoring stopped"
+        }
+        if (monitoringEventsEnabledPref) {
+            armCooldown(transitionType, now)
+        }
         syncExtraSensorListeners()
         startMonitoringIfNeeded()
         if (monitoringEventsEnabledPref) {
-            val type = if (_isMonitoring.value) SensorType.MONITORING_START else SensorType.MONITORING_STOP
-            val description = if (_isMonitoring.value) {
-                buildMonitoringStartDescription()
-            } else {
-                "Monitoring stopped"
-            }
             serviceScope.launch {
-                handleEvent(type, description, bypassCooldown = true)
+                handleEvent(transitionType, transitionDescription, bypassCooldown = true)
             }
         }
     }
@@ -935,12 +953,13 @@ class MonitoringService : LifecycleService() {
         val now = System.currentTimeMillis()
 
         // Global cooldown across all sensors; suppressed detections create no event, media or alert.
-        // Battery and heartbeat alerts must still be delivered during a cooldown.
+        // Battery, heartbeat and start/stop alerts are still delivered during a cooldown.
         if (!bypassCooldown) {
             if (!alertCooldownGate.tryAcquire(now, cooldownSecondsPref * 1000L)) {
                 Log.d("MonitoringService", "Event suppressed by global cooldown: $type")
                 return -1
             }
+            _cooldownSource.value = type
             updateCooldownRemaining()
         }
         if (flashOnAlertPref) {

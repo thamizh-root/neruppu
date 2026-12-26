@@ -273,6 +273,7 @@ class MainActivity : ComponentActivity() {
                             val sessionStartTime by service.sessionStartTime.collectAsState()
                             val lastGuardedTime by service.lastGuardedTime.collectAsState()
                             val cooldownRemainingSeconds by service.cooldownRemainingSeconds.collectAsState()
+                            val cooldownSource by service.cooldownSource.collectAsState()
 
                             DashboardScreen(
                                 isMonitoring = isMonitoring,
@@ -296,7 +297,8 @@ class MainActivity : ComponentActivity() {
                                 useFrontCamera = useFrontCamera,
                                 sessionStartTime = sessionStartTime,
                                 lastGuardedTime = lastGuardedTime,
-                                cooldownRemainingSeconds = cooldownRemainingSeconds
+                                cooldownRemainingSeconds = cooldownRemainingSeconds,
+                                cooldownSource = cooldownSource
                             )
 
                             val lifecycleOwner = LocalLifecycleOwner.current
