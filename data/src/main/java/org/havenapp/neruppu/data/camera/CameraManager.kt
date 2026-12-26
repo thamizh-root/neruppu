@@ -79,7 +79,7 @@ class CameraManager(private val context: Context) {
             val name = SimpleDateFormat("yyyy-MM-dd-HH-mm-ss-SSS", Locale.US)
                 .format(System.currentTimeMillis())
             
-            val outputDir = File(context.filesDir, "captures").apply { mkdirs() }
+            val outputDir = File(context.cacheDir, "camera_captures").apply { mkdirs() }
             val file = File(outputDir, "$name.jpg")
             val outputOptions = ImageCapture.OutputFileOptions.Builder(file).build()
 

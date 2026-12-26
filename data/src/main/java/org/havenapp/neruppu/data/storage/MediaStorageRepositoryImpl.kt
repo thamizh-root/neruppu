@@ -19,19 +19,25 @@ package org.havenapp.neruppu.data.storage
 
 import android.content.Context
 import android.util.Log
-import org.havenapp.neruppu.data.BuildConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.havenapp.neruppu.data.BuildConfig
+import org.havenapp.neruppu.data.local.dao.EventDao
+import org.havenapp.neruppu.data.local.entity.EventEntity
 import org.havenapp.neruppu.domain.model.MediaFile
+import org.havenapp.neruppu.domain.model.UploadStatus
 import org.havenapp.neruppu.domain.repository.MediaStorageRepository
+import org.havenapp.neruppu.domain.util.MediaStorageLimit
 import java.io.File
+import java.net.URI
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class MediaStorageRepositoryImpl @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val eventDao: EventDao
 ) : MediaStorageRepository {
 
     override suspend fun saveImage(
@@ -40,7 +46,7 @@ class MediaStorageRepositoryImpl @Inject constructor(
     ): Result<MediaFile> = runCatching {
         withContext(Dispatchers.IO) {
             val fileName = "neruppu_motion_${timestamp}.jpg"
-            val capturesDir = File(context.filesDir, "captures").apply { mkdirs() }
+            val capturesDir = capturesDir().apply { mkdirs() }
             val file = File(capturesDir, fileName)
             file.writeBytes(jpegBytes)
 
@@ -59,7 +65,7 @@ class MediaStorageRepositoryImpl @Inject constructor(
     ): Result<MediaFile> = runCatching {
         withContext(Dispatchers.IO) {
             val fileName = "neruppu_sound_${timestamp}.mp4"
-            val capturesDir = File(context.filesDir, "captures").apply { mkdirs() }
+            val capturesDir = capturesDir().apply { mkdirs() }
             val file = File(capturesDir, fileName)
             audioFile.copyTo(file, overwrite = true)
 
@@ -73,6 +79,140 @@ class MediaStorageRepositoryImpl @Inject constructor(
     }
 
     override fun getNeruppuFolder(): File {
-        return File(context.filesDir, "captures").also { it.mkdirs() }
+        return capturesDir().also { it.mkdirs() }
+    }
+
+    override suspend fun getStorageUsageBytes(): Long = withContext(Dispatchers.IO) {
+        calculateStorageUsageBytes()
+    }
+
+    override suspend fun cleanupOrphanedMedia(gracePeriodMs: Long): Int =
+        withContext(Dispatchers.IO) {
+            val events = eventDao.getAllEvents()
+            val referenced = referencePaths(events)
+            deleteOrphanFiles(referenced, gracePeriodMs)
+        }
+
+    override suspend fun enforceStorageLimit(
+        limitBytes: Long,
+        protectedEventId: Long?
+    ): Long = withContext(Dispatchers.IO) {
+        if (limitBytes <= 0L) return@withContext 0L
+
+        val events = eventDao.getAllEvents()
+        val referenced = referencePaths(events)
+        deleteOrphanFiles(referenced, MediaStorageLimit.ORPHAN_GRACE_PERIOD_MS)
+
+        var usedBytes = calculateStorageUsageBytes()
+        if (usedBytes <= limitBytes) return@withContext 0L
+
+        val mediaEvents = events.filter { it.mediaUri != null || it.audioUri != null }
+        val newestMediaEventId = mediaEvents.maxByOrNull { it.timestamp }?.id
+        val candidates = mediaEvents
+            .filterNot { it.id == protectedEventId || it.id == newestMediaEventId }
+            .sortedWith(
+                compareBy<EventEntity> { it.uploadStatus == UploadStatus.PENDING }
+                    .thenBy { it.timestamp }
+            )
+
+        var freedBytes = 0L
+        for (event in candidates) {
+            if (usedBytes <= limitBytes) break
+            val removedBytes = deleteEventMedia(event) ?: continue
+            eventDao.clearEventMedia(event.id)
+            usedBytes -= removedBytes
+            freedBytes += removedBytes
+        }
+
+        if (freedBytes > 0 && BuildConfig.DEBUG) {
+            Log.d(
+                "MediaStorageRepository",
+                "Storage cleanup freed $freedBytes bytes; usage=$usedBytes limit=$limitBytes"
+            )
+        }
+        freedBytes
+    }
+
+    private fun capturesDir(): File = File(context.filesDir, "captures")
+
+    private fun audioCapturesDir(): File = File(context.filesDir, "audio_captures")
+
+    private fun mediaDirectories(): List<File> = listOf(capturesDir(), audioCapturesDir())
+
+    private fun calculateStorageUsageBytes(): Long {
+        var total = 0L
+        mediaDirectories().forEach { dir ->
+            dir.listFiles()?.forEach { file ->
+                if (file.isFile) total += file.length()
+            }
+        }
+        return total
+    }
+
+    private fun referencePaths(events: List<EventEntity>): Set<String> {
+        val paths = mutableSetOf<String>()
+        events.forEach { event ->
+            listOfNotNull(event.mediaUri, event.audioUri).forEach { uriString ->
+                canonicalPathOrNull(uriString)?.let { paths.add(it) }
+            }
+        }
+        return paths
+    }
+
+    private fun deleteOrphanFiles(referenced: Set<String>, gracePeriodMs: Long): Int {
+        val now = System.currentTimeMillis()
+        var deleted = 0
+        for (dir in mediaDirectories()) {
+            val files = dir.listFiles() ?: continue
+            for (file in files) {
+                if (!file.isFile) continue
+                val canonical = canonicalPathOrNull(file.absolutePath) ?: file.absolutePath
+                if (canonical in referenced) continue
+                if (gracePeriodMs > 0 && now - file.lastModified() < gracePeriodMs) continue
+                if (file.delete()) deleted++
+            }
+        }
+        return deleted
+    }
+
+    private fun deleteEventMedia(event: EventEntity): Long? {
+        val uriStrings = listOfNotNull(event.mediaUri, event.audioUri)
+        if (uriStrings.isEmpty()) return null
+
+        val files = uriStrings.map { uriString ->
+            resolveMediaFile(uriString) ?: return null
+        }
+        var removedBytes = 0L
+        var allDeleted = true
+        for (file in files) {
+            if (!file.exists()) continue
+            val length = file.length()
+            if (file.delete()) {
+                removedBytes += length
+            } else {
+                allDeleted = false
+            }
+        }
+        return if (allDeleted) removedBytes else null
+    }
+
+    private fun resolveMediaFile(uriString: String): File? {
+        val canonical = canonicalPathOrNull(uriString) ?: return null
+        val dirPrefixes = mediaDirectories().map { it.canonicalPath + File.separator }
+        if (dirPrefixes.none { canonical.startsWith(it) }) return null
+        return File(canonical)
+    }
+
+    private fun canonicalPathOrNull(uriString: String): String? {
+        return try {
+            val rawPath = if (uriString.startsWith("file:")) {
+                URI(uriString).path ?: uriString
+            } else {
+                uriString
+            }
+            File(rawPath).canonicalPath
+        } catch (e: Exception) {
+            null
+        }
     }
 }

@@ -50,6 +50,9 @@ interface EventDao {
     @Query("SELECT * FROM events")
     suspend fun getAllEvents(): List<EventEntity>
 
+    @Query("UPDATE events SET mediaUri = NULL, audioUri = NULL WHERE id = :eventId")
+    suspend fun clearEventMedia(eventId: Long)
+
     @Query("SELECT * FROM events LIMIT :pageSize OFFSET :offset")
     suspend fun getEventsPage(offset: Int, pageSize: Int): List<EventEntity>
 

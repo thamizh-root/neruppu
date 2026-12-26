@@ -27,6 +27,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.havenapp.neruppu.data.camera.CameraManager
 import org.havenapp.neruppu.domain.model.SensorType
+import org.havenapp.neruppu.domain.repository.MediaStorageRepository
 import org.havenapp.neruppu.domain.repository.MediaUploadRepository
 import org.havenapp.neruppu.domain.repository.SensorRepository
 import org.havenapp.neruppu.domain.usecase.AttachAudioToEventUseCase
@@ -66,6 +67,7 @@ class MonitoringServiceTest {
     private val handleUseCase = mockk<HandleSensorEventUseCase>(relaxed = true)
     private val attachUseCase = mockk<AttachAudioToEventUseCase>(relaxed = true)
     private val mediaUploadRepository = mockk<MediaUploadRepository>(relaxed = true)
+    private val mediaStorageRepository = mockk<MediaStorageRepository>(relaxed = true)
     private val cameraManager = mockk<CameraManager>(relaxed = true)
 
     private lateinit var service: MonitoringService
@@ -89,7 +91,7 @@ class MonitoringServiceTest {
         controller.create()
         
         // Manual injection AFTER create() to overwrite Hilt's real objects
-        val fieldNames = listOf("cameraManager", "sensorRepository", "handleSensorEventUseCase", "attachAudioToEventUseCase", "mediaUploadRepository", "serviceScope", "savePhotosPref")
+        val fieldNames = listOf("cameraManager", "sensorRepository", "handleSensorEventUseCase", "attachAudioToEventUseCase", "mediaUploadRepository", "mediaStorageRepository", "serviceScope", "savePhotosPref")
         fieldNames.forEach { name ->
             val field = MonitoringService::class.java.getDeclaredField(name)
             field.isAccessible = true
@@ -99,6 +101,7 @@ class MonitoringServiceTest {
                 "handleSensorEventUseCase" -> field.set(service, handleUseCase)
                 "attachAudioToEventUseCase" -> field.set(service, attachUseCase)
                 "mediaUploadRepository" -> field.set(service, mediaUploadRepository)
+                "mediaStorageRepository" -> field.set(service, mediaStorageRepository)
                 "serviceScope" -> field.set(service, CoroutineScope(testDispatcher + SupervisorJob()))
                 "savePhotosPref" -> field.set(service, false)
             }
