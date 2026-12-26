@@ -138,11 +138,10 @@ class MonitoringServiceTest {
     }
 
     @Test
-    fun `TC-SVC-05 UI active mode binds camera even if not monitoring`() {
-        service.setUiActive(true)
+    fun `TC-SVC-05 Idle service does not bind camera`() {
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-        
-        verify { cameraManager.bindCamera(any(), any(), any(), any()) }
+
+        verify(exactly = 0) { cameraManager.bindCamera(any(), any(), any(), any()) }
         assertFalse(service.isMonitoring.value)
     }
 
