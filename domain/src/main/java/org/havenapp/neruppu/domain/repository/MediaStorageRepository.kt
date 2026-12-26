@@ -18,10 +18,16 @@
 package org.havenapp.neruppu.domain.repository
 
 import org.havenapp.neruppu.domain.model.MediaFile
+import org.havenapp.neruppu.domain.util.MediaStorageLimit
 import java.io.File
 
 interface MediaStorageRepository {
     suspend fun saveImage(jpegBytes: ByteArray, timestamp: Long): Result<MediaFile>
     suspend fun saveAudio(audioFile: File, timestamp: Long): Result<MediaFile>
     fun getNeruppuFolder(): File
+    suspend fun getStorageUsageBytes(): Long
+    suspend fun cleanupOrphanedMedia(
+        gracePeriodMs: Long = MediaStorageLimit.ORPHAN_GRACE_PERIOD_MS
+    ): Int
+    suspend fun enforceStorageLimit(limitBytes: Long): Long
 }

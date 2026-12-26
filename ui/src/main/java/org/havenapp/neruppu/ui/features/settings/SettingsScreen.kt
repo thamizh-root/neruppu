@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -93,7 +94,9 @@ import org.havenapp.neruppu.core.ui.theme.NeruppuRed
 import org.havenapp.neruppu.core.ui.theme.NeruppuTheme
 import org.havenapp.neruppu.core.ui.theme.TextPrimary
 import org.havenapp.neruppu.core.ui.theme.TextSecondary
+import org.havenapp.neruppu.domain.util.MediaStorageLimit
 import org.havenapp.neruppu.ui.components.ScreenHeader
+import java.util.Locale
 
 @Composable
 fun SettingsScreen(
@@ -111,6 +114,9 @@ fun SettingsScreen(
     onPushAlertsToggle: (Boolean) -> Unit,
     savePhotos: Boolean,
     onSavePhotosToggle: (Boolean) -> Unit,
+    storageLimitMb: Int = MediaStorageLimit.DEFAULT_MB,
+    onStorageLimitChange: (Int) -> Unit = {},
+    storageUsedBytes: Long = 0L,
     telegramViewModel: TelegramSettingsViewModel = hiltViewModel(),
     matrixViewModel: MatrixSettingsViewModel = hiltViewModel(),
     deletePasswordViewModel: DeletePasswordSettingsViewModel = hiltViewModel()
@@ -289,6 +295,68 @@ fun SettingsScreen(
                         label = "Matrix Alerts",
                         isConfigured = matrixUiState.isSaved,
                         onClick = { showMatrixConfig = true }
+                    )
+                }
+
+                SectionTitle("Storage")
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(BackgroundSecondary, RoundedCornerShape(12.dp))
+                        .border(0.5.dp, BorderTertiary, RoundedCornerShape(12.dp))
+                        .padding(12.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.Storage,
+                            contentDescription = null,
+                            tint = TextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Storage limit",
+                                color = TextPrimary,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                "${formatStorageUsage(storageUsedBytes)} of ${MediaStorageLimit.label(storageLimitMb)} used",
+                                color = TextSecondary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MediaStorageLimit.PRESETS_MB.forEach { value ->
+                            val selected = storageLimitMb == value
+                            Surface(
+                                onClick = { onStorageLimitChange(value) },
+                                shape = RoundedCornerShape(18.dp),
+                                color = if (selected) NeruppuOrange else Color.Transparent,
+                                border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, BorderTertiary),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = MediaStorageLimit.label(value),
+                                    color = if (selected) Color.White else TextSecondary,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 8.dp)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        "Maximum space for local media files. Oldest media is removed first; event logs are kept.",
+                        color = TextSecondary,
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
             }
@@ -670,6 +738,15 @@ fun SettingRow(
             ),
             modifier = Modifier.scale(0.8f)
         )
+    }
+}
+
+internal fun formatStorageUsage(bytes: Long): String {
+    val mb = bytes / (1024.0 * 1024.0)
+    return if (mb >= 1024.0) {
+        String.format(Locale.US, "%.1f GB", mb / 1024.0)
+    } else {
+        String.format(Locale.US, "%.1f MB", mb)
     }
 }
 
