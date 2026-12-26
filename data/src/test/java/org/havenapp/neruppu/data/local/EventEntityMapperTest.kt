@@ -18,6 +18,7 @@
 package org.havenapp.neruppu.data.local
 
 import org.havenapp.neruppu.data.local.entity.EventEntity
+import org.havenapp.neruppu.data.local.entity.toDbValue
 import org.havenapp.neruppu.data.local.entity.toDomain
 import org.havenapp.neruppu.data.local.entity.toEntity
 import org.havenapp.neruppu.domain.model.Event
@@ -90,16 +91,30 @@ class EventEntityMapperTest {
     }
 
     @Test
-    fun `TC-MAP-03 Default upload fields are PENDING and null`() {
+    fun `TC-MAP-03 Default upload fields are LOCAL_ONLY and null`() {
         val domain = Event(
             sensorType = SensorType.MICROPHONE,
             description = "Sound detected"
         )
 
-        assertEquals(UploadStatus.PENDING, domain.uploadStatus)
+        assertEquals(UploadStatus.LOCAL_ONLY, domain.uploadStatus)
         assertNull(domain.uploadTarget)
         assertNull(domain.uploadedAt)
         assertNull(domain.failureReason)
+    }
+
+    @Test
+    fun `TC-MAP-03b UploadStatus integer conversion LOCAL_ONLY`() {
+        val entity = EventEntity(
+            id = 1L,
+            timestamp = Instant.now(),
+            sensorType = SensorType.CAMERA_MOTION,
+            description = "Test",
+            mediaUri = null,
+            uploadStatusValue = 0
+        )
+        assertEquals(UploadStatus.LOCAL_ONLY, entity.uploadStatus)
+        assertEquals(0, UploadStatus.LOCAL_ONLY.toDbValue())
     }
 
     @Test
@@ -142,7 +157,7 @@ class EventEntityMapperTest {
     }
 
     @Test
-    fun `TC-MAP-07 UploadStatus integer conversion invalid defaults to PENDING`() {
+    fun `TC-MAP-07 UploadStatus integer conversion invalid defaults to LOCAL_ONLY`() {
         val entity = EventEntity(
             id = 1L,
             timestamp = Instant.now(),
@@ -151,6 +166,6 @@ class EventEntityMapperTest {
             mediaUri = null,
             uploadStatusValue = 999
         )
-        assertEquals(UploadStatus.PENDING, entity.uploadStatus)
+        assertEquals(UploadStatus.LOCAL_ONLY, entity.uploadStatus)
     }
 }

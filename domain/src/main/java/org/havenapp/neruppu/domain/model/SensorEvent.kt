@@ -24,5 +24,6 @@ data class SensorEvent(
     val description: String,
     val timestamp: Long,
     val imageBytes: ByteArray? = null,
-    val audioFile: File? = null
+    val audioFile: File? = null,
+    val uploadStatus: UploadStatus = UploadStatus.LOCAL_ONLY
 )
