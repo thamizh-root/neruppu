@@ -274,6 +274,30 @@ fun SettingsScreen(
                     )
                 }
 
+                SectionTitle("Log deletion")
+                DeletePasswordManagementRow(
+                    hasPassword = deletePasswordUiState.hasPassword,
+                    onSetClick = { showSetupPasswordDialog = true },
+                    onChangeClick = { showChangePasswordDialog = true },
+                    onRemoveClick = { showRemovePasswordDialog = true }
+                )
+
+                SectionTitle("Integrations")
+                SettingsList {
+                    IntegrationSettingRow(
+                        icon = Icons.Default.Send,
+                        label = "Telegram Alerts",
+                        isConfigured = telegramUiState.isSaved,
+                        onClick = { showTelegramConfig = true }
+                    )
+                    IntegrationSettingRow(
+                        icon = Icons.Default.Message,
+                        label = "Matrix Alerts",
+                        isConfigured = matrixUiState.isSaved,
+                        onClick = { showMatrixConfig = true }
+                    )
+                }
+
                 SectionTitle("Storage")
                 Column(
                     modifier = Modifier
@@ -292,7 +316,7 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                "Media storage",
+                                "Storage limit",
                                 color = TextPrimary,
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium
@@ -330,33 +354,9 @@ fun SettingsScreen(
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        "Oldest media is removed first; event logs are kept.",
+                        "Maximum space for local media files. Oldest media is removed first; event logs are kept.",
                         color = TextSecondary,
                         style = MaterialTheme.typography.bodySmall
-                    )
-                }
-
-                SectionTitle("Log deletion")
-                DeletePasswordManagementRow(
-                    hasPassword = deletePasswordUiState.hasPassword,
-                    onSetClick = { showSetupPasswordDialog = true },
-                    onChangeClick = { showChangePasswordDialog = true },
-                    onRemoveClick = { showRemovePasswordDialog = true }
-                )
-
-                SectionTitle("Integrations")
-                SettingsList {
-                    IntegrationSettingRow(
-                        icon = Icons.Default.Send,
-                        label = "Telegram Alerts",
-                        isConfigured = telegramUiState.isSaved,
-                        onClick = { showTelegramConfig = true }
-                    )
-                    IntegrationSettingRow(
-                        icon = Icons.Default.Message,
-                        label = "Matrix Alerts",
-                        isConfigured = matrixUiState.isSaved,
-                        onClick = { showMatrixConfig = true }
                     )
                 }
             }
