@@ -88,15 +88,17 @@ class LogsViewModelTest {
     }
 
     @Test
-    fun `TC-LOGS-02 requestDelete clears events directly when no password is configured`() = runTest(testDispatcher) {
+    fun `TC-LOGS-02 requestDelete blocks deletion when password is missing`() = runTest(testDispatcher) {
         every { hasDeletePasswordUseCase.execute() } returns false
-        coEvery { clearEventsWithPasswordUseCase.execute("") } returns ClearEventsResult.Success
 
         viewModel.requestDelete()
 
         assertFalse(viewModel.deleteState.value.showPasswordDialog)
-        assertFalse(viewModel.deleteState.value.isDeleting)
-        assertTrue(viewModel.deleteState.value.deleteMessage is LogsDeleteMessage.Success)
+        assertTrue(viewModel.deleteState.value.deleteMessage is LogsDeleteMessage.Error)
+        assertEquals(
+            "Set a delete password in Settings before clearing events.",
+            (viewModel.deleteState.value.deleteMessage as LogsDeleteMessage.Error).text
+        )
     }
 
     @Test

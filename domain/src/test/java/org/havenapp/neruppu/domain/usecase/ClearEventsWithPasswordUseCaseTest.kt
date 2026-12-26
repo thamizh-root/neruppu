@@ -35,16 +35,15 @@ import org.junit.Test
 class ClearEventsWithPasswordUseCaseTest {
 
     @Test
-    fun `TC-DEL-01 clears events when no delete password is configured`() = runBlocking {
+    fun `TC-DEL-01 blocks deletion when no delete password is configured`() = runBlocking {
         val passwordRepository = FakeDeletePasswordRepository(configured = false)
         val sensorRepository = FakeSensorRepository()
         val useCase = ClearEventsWithPasswordUseCase(passwordRepository, sensorRepository)
 
         val result = useCase.execute("any")
 
-        assertTrue(result is ClearEventsResult.Success)
-        assertTrue(sensorRepository.clearCalled)
-        assertTrue(sensorRepository.deleteFiles)
+        assertTrue(result is ClearEventsResult.MissingPassword)
+        assertFalse(sensorRepository.clearCalled)
     }
 
     @Test
