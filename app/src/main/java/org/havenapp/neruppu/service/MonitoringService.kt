@@ -550,7 +550,11 @@ class MonitoringService : LifecycleService() {
                     return@launch
                 }
 
-                delay(captureDuration)
+                val recordingEndsAt = System.currentTimeMillis() + captureDuration
+                while (isActive && System.currentTimeMillis() < recordingEndsAt) {
+                    _audioLevel.value = audioRecorder.getMaxAmplitude().toFloat()
+                    delay(200)
+                }
             } catch (e: Exception) {
                 Log.e("MonitoringService", "Audio recording failed", e)
             } finally {
