@@ -94,6 +94,7 @@ import org.havenapp.neruppu.core.ui.theme.NeruppuRed
 import org.havenapp.neruppu.core.ui.theme.NeruppuTheme
 import org.havenapp.neruppu.core.ui.theme.TextPrimary
 import org.havenapp.neruppu.core.ui.theme.TextSecondary
+import org.havenapp.neruppu.domain.util.VideoCaptureScope
 import org.havenapp.neruppu.domain.util.VideoDuration
 import org.havenapp.neruppu.ui.components.ScreenHeader
 
@@ -115,6 +116,8 @@ fun SettingsScreen(
     onSavePhotosToggle: (Boolean) -> Unit,
     saveVideos: Boolean = true,
     onSaveVideosToggle: (Boolean) -> Unit = {},
+    videoCaptureScope: String = VideoCaptureScope.MOTION_ONLY,
+    onVideoCaptureScopeChange: (String) -> Unit = {},
     videoDurationSeconds: Int = VideoDuration.DEFAULT_SECONDS,
     onVideoDurationChange: (Int) -> Unit = {},
     telegramViewModel: TelegramSettingsViewModel = hiltViewModel(),
@@ -275,14 +278,18 @@ fun SettingsScreen(
                     SettingRow(
                         icon = Icons.Default.Videocam,
                         label = "Save videos",
-                        subLabel = "${VideoDuration.label(videoDurationSeconds)} video clip with sound",
+                        subLabel = when {
+                            !saveVideos -> "Save videos off"
+                            videoCaptureScope == VideoCaptureScope.ALL_SENSOR_EVENTS ->
+                                "${VideoDuration.label(videoDurationSeconds)} video clip · all sensor events"
+                            else -> "${VideoDuration.label(videoDurationSeconds)} video clip · motion detection only"
+                        },
                         checked = saveVideos,
                         onCheckedChange = onSaveVideosToggle
                     )
                 }
 
                 if (saveVideos) {
-                    Spacer(modifier = Modifier.height(6.dp))
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -290,29 +297,63 @@ fun SettingsScreen(
                             .border(0.5.dp, BorderTertiary, RoundedCornerShape(12.dp))
                             .padding(12.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Default.Videocam,
-                                contentDescription = null,
-                                tint = TextSecondary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Video clip length",
-                                    color = TextPrimary,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Text(
-                                    text = "Estimated size: ${VideoDuration.estimatedSizeLabel(videoDurationSeconds)}",
-                                    color = TextSecondary,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
+                        Text(
+                            text = "Save videos for",
+                            color = TextPrimary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "Choose which events record a video clip",
+                            color = TextSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                VideoCaptureScope.MOTION_ONLY to "Motion detection only",
+                                VideoCaptureScope.ALL_SENSOR_EVENTS to "All sensor events"
+                            ).forEach { (value, label) ->
+                                val selected = videoCaptureScope == value
+                                Surface(
+                                    onClick = { onVideoCaptureScopeChange(value) },
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = if (selected) NeruppuOrange else Color.Transparent,
+                                    border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, BorderTertiary),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (selected) Color.White else TextSecondary,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        modifier = Modifier.padding(vertical = 8.dp)
+                                    )
+                                }
                             }
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Video clip length",
+                                color = TextPrimary,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "Estimated size: ${VideoDuration.estimatedSizeLabel(videoDurationSeconds)}",
+                                color = TextSecondary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)

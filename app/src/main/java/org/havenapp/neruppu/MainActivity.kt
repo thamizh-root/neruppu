@@ -46,6 +46,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import org.havenapp.neruppu.core.ui.theme.BackgroundSecondary
+import org.havenapp.neruppu.domain.util.VideoCaptureScope
 import org.havenapp.neruppu.core.ui.theme.NeruppuOrange
 import org.havenapp.neruppu.core.ui.theme.NeruppuTheme
 import org.havenapp.neruppu.core.ui.theme.TextPrimary
@@ -207,6 +208,13 @@ class MainActivity : ComponentActivity() {
                 )
             )
         }
+        var videoCaptureScope by remember {
+            mutableStateOf(
+                VideoCaptureScope.normalize(
+                    prefs.getString(VideoCaptureScope.PREF_KEY, VideoCaptureScope.DEFAULT)
+                )
+            )
+        }
         var useFrontCamera by remember { mutableStateOf(prefs.getBoolean("use_front_camera", false)) }
 
         Scaffold(
@@ -357,6 +365,11 @@ class MainActivity : ComponentActivity() {
                             onSaveVideosToggle = {
                                 saveVideos = it
                                 prefs.edit().putBoolean("save_videos", it).apply()
+                            },
+                            videoCaptureScope = videoCaptureScope,
+                            onVideoCaptureScopeChange = { scope ->
+                                videoCaptureScope = VideoCaptureScope.normalize(scope)
+                                prefs.edit().putString(VideoCaptureScope.PREF_KEY, videoCaptureScope).apply()
                             },
                             videoDurationSeconds = videoDurationSeconds,
                             onVideoDurationChange = { seconds ->
