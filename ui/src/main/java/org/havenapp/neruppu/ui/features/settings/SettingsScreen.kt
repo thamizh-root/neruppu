@@ -275,7 +275,7 @@ fun SettingsScreen(
                     SettingRow(
                         icon = Icons.Default.Videocam,
                         label = "Save videos",
-                        subLabel = "Clip with sound on motion event",
+                        subLabel = "${VideoDuration.label(videoDurationSeconds)} video clip with sound",
                         checked = saveVideos,
                         onCheckedChange = onSaveVideosToggle
                     )
