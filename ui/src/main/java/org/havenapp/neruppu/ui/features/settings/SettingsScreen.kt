@@ -308,7 +308,7 @@ fun SettingsScreen(
                         fontWeight = FontWeight.Medium
                     )
                     Text(
-                        text = "Minimum delay between alerts, all sensors combined",
+                        text = "${cooldownLabel(alertCooldownSeconds)} between alerts, all sensors combined",
                         color = TextSecondary,
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -914,6 +914,15 @@ fun SliderWrap(
             modifier = Modifier.height(24.dp)
         )
     }
+}
+
+private fun cooldownLabel(seconds: Int): String = when (seconds) {
+    3 -> "3 s"
+    15 -> "15 s"
+    30 -> "30 s"
+    60 -> "1 min"
+    120 -> "2 min"
+    else -> "$seconds s"
 }
 
 @Preview(showBackground = true)
