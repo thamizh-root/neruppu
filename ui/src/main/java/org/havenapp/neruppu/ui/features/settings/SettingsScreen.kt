@@ -261,7 +261,7 @@ fun SettingsScreen(
                     SettingRow(
                         icon = Icons.Default.Notifications,
                         label = "Local notifications",
-                        subLabel = "Notify this phone for every event",
+                        subLabel = if (localNotifications) "Notify this phone for every event" else "Local notifications off",
                         checked = localNotifications,
                         onCheckedChange = onLocalNotificationsToggle
                     )
