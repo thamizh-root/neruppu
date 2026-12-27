@@ -20,8 +20,10 @@ package org.havenapp.neruppu.domain.util
 object MediaStorageLimit {
     const val DEFAULT_MB = 500
     const val ORPHAN_GRACE_PERIOD_MS = 60_000L
+    const val PREF_AUTO_DELETE = "auto_delete_enabled"
+    const val DEFAULT_AUTO_DELETE = true
 
-    val PRESETS_MB: List<Int> = listOf(100, 500, 1024)
+    val PRESETS_MB: List<Int> = listOf(500, 1024, 5120)
 
     fun bytesFor(megabytes: Int): Long = megabytes.toLong() * 1024L * 1024L
 

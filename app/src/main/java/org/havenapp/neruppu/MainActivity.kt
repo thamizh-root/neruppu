@@ -211,13 +211,20 @@ class MainActivity : ComponentActivity() {
                 )
             )
         }
+        var autoDeleteEnabled by remember {
+            mutableStateOf(
+                prefs.getBoolean(MediaStorageLimit.PREF_AUTO_DELETE, MediaStorageLimit.DEFAULT_AUTO_DELETE)
+            )
+        }
         var storageUsedBytes by remember { mutableStateOf(0L) }
         val activityScope = rememberCoroutineScope()
 
         LaunchedEffect(Unit) {
             runCatching {
                 mediaStorageRepository.cleanupOrphanedMedia()
-                mediaStorageRepository.enforceStorageLimit(MediaStorageLimit.bytesFor(storageLimitMb))
+                if (autoDeleteEnabled) {
+                    mediaStorageRepository.enforceStorageLimit(MediaStorageLimit.bytesFor(storageLimitMb))
+                }
             }
             storageUsedBytes = runCatching {
                 mediaStorageRepository.getStorageUsageBytes()
@@ -376,20 +383,39 @@ class MainActivity : ComponentActivity() {
                                 savePhotos = it
                                 prefs.edit().putBoolean("save_photos", it).apply()
                             },
+                            autoDeleteEnabled = autoDeleteEnabled,
+                            onAutoDeleteToggle = { enabled ->
+                                autoDeleteEnabled = enabled
+                                prefs.edit().putBoolean(MediaStorageLimit.PREF_AUTO_DELETE, enabled).apply()
+                                if (enabled) {
+                                    activityScope.launch {
+                                        runCatching {
+                                            mediaStorageRepository.enforceStorageLimit(
+                                                MediaStorageLimit.bytesFor(storageLimitMb)
+                                            )
+                                        }
+                                        storageUsedBytes = runCatching {
+                                            mediaStorageRepository.getStorageUsageBytes()
+                                        }.getOrDefault(storageUsedBytes)
+                                    }
+                                }
+                            },
                             storageLimitMb = storageLimitMb,
                             onStorageLimitChange = { requested ->
                                 val sanitized = MediaStorageLimit.sanitize(requested)
                                 storageLimitMb = sanitized
                                 prefs.edit().putInt("media_storage_limit_mb", sanitized).apply()
-                                activityScope.launch {
-                                    runCatching {
-                                        mediaStorageRepository.enforceStorageLimit(
-                                            MediaStorageLimit.bytesFor(sanitized)
-                                        )
+                                if (autoDeleteEnabled) {
+                                    activityScope.launch {
+                                        runCatching {
+                                            mediaStorageRepository.enforceStorageLimit(
+                                                MediaStorageLimit.bytesFor(sanitized)
+                                            )
+                                        }
+                                        storageUsedBytes = runCatching {
+                                            mediaStorageRepository.getStorageUsageBytes()
+                                        }.getOrDefault(storageUsedBytes)
                                     }
-                                    storageUsedBytes = runCatching {
-                                        mediaStorageRepository.getStorageUsageBytes()
-                                    }.getOrDefault(storageUsedBytes)
                                 }
                             },
                             storageUsedBytes = storageUsedBytes

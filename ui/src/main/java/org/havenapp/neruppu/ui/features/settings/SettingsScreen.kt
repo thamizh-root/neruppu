@@ -114,6 +114,8 @@ fun SettingsScreen(
     onPushAlertsToggle: (Boolean) -> Unit,
     savePhotos: Boolean,
     onSavePhotosToggle: (Boolean) -> Unit,
+    autoDeleteEnabled: Boolean = MediaStorageLimit.DEFAULT_AUTO_DELETE,
+    onAutoDeleteToggle: (Boolean) -> Unit = {},
     storageLimitMb: Int = MediaStorageLimit.DEFAULT_MB,
     onStorageLimitChange: (Int) -> Unit = {},
     storageUsedBytes: Long = 0L,
@@ -316,48 +318,71 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                "Storage limit",
+                                if (autoDeleteEnabled) "Automatic deletion" else "Automatic deletion off",
                                 color = TextPrimary,
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
-                                "${formatStorageUsage(storageUsedBytes)} of ${MediaStorageLimit.label(storageLimitMb)} used",
+                                if (autoDeleteEnabled) {
+                                    "Delete oldest media when the storage limit is reached"
+                                } else {
+                                    "Media is kept until you clear it manually · ${formatStorageUsage(storageUsedBytes)} used"
+                                },
                                 color = TextSecondary,
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
+                        androidx.compose.material3.Switch(
+                            checked = autoDeleteEnabled,
+                            onCheckedChange = onAutoDeleteToggle,
+                            colors = androidx.compose.material3.SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = NeruppuOrange,
+                                uncheckedThumbColor = TextSecondary,
+                                uncheckedTrackColor = BackgroundSecondary,
+                                uncheckedBorderColor = BorderTertiary
+                            )
+                        )
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        MediaStorageLimit.PRESETS_MB.forEach { value ->
-                            val selected = storageLimitMb == value
-                            Surface(
-                                onClick = { onStorageLimitChange(value) },
-                                shape = RoundedCornerShape(18.dp),
-                                color = if (selected) NeruppuOrange else Color.Transparent,
-                                border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, BorderTertiary),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(
-                                    text = MediaStorageLimit.label(value),
-                                    color = if (selected) Color.White else TextSecondary,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                    modifier = Modifier.padding(vertical = 8.dp)
-                                )
+                    if (autoDeleteEnabled) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            "${formatStorageUsage(storageUsedBytes)} of ${MediaStorageLimit.label(storageLimitMb)} used · Storage limit",
+                            color = TextSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            MediaStorageLimit.PRESETS_MB.forEach { value ->
+                                val selected = storageLimitMb == value
+                                Surface(
+                                    onClick = { onStorageLimitChange(value) },
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = if (selected) NeruppuOrange else Color.Transparent,
+                                    border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, BorderTertiary),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = MediaStorageLimit.label(value),
+                                        color = if (selected) Color.White else TextSecondary,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        modifier = Modifier.padding(vertical = 8.dp)
+                                    )
+                                }
                             }
                         }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            "Maximum space for local media files. Oldest media is removed first; event logs are kept.",
+                            color = TextSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        "Maximum space for local media files. Oldest media is removed first; event logs are kept.",
-                        color = TextSecondary,
-                        style = MaterialTheme.typography.bodySmall
-                    )
                 }
             }
         }
