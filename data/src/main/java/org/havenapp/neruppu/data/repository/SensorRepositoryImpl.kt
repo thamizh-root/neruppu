@@ -83,11 +83,24 @@ class SensorRepositoryImpl(
                             )
                         )
                     }
+                    entity.audioUri?.takeIf(::mediaFileExists)?.let { uri ->
+                        add(
+                            EvidenceItem(
+                                eventId = entity.id,
+                                kind = EvidenceKind.AUDIO,
+                                uri = uri,
+                                timestamp = entity.timestamp,
+                                sensorType = entity.sensorType,
+                                description = entity.description
+                            )
+                        )
+                    }
                 }
             }.filter { item ->
                 when (filter) {
                     "Photos" -> item.kind == EvidenceKind.PHOTO
                     "Videos" -> item.kind == EvidenceKind.VIDEO
+                    "Audio" -> item.kind == EvidenceKind.AUDIO
                     else -> true
                 }
             }
@@ -164,6 +177,12 @@ class SensorRepositoryImpl(
             }
             if (EvidenceKind.VIDEO in kinds) {
                 entity.videoUri?.let {
+                    deleteMedia(it)
+                    changed = true
+                }
+            }
+            if (EvidenceKind.AUDIO in kinds) {
+                entity.audioUri?.let {
                     deleteMedia(it)
                     changed = true
                 }

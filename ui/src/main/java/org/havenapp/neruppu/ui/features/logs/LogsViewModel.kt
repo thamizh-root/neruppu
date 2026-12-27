@@ -63,10 +63,11 @@ class LogsViewModel @Inject constructor(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val evidence: Flow<List<EvidenceItem>> = combine(allEvidence, _evidenceFilter) { all, filter ->
+        val visualEvidence = all.filter { it.kind != EvidenceKind.AUDIO }
         when (filter) {
-            "Photos" -> all.filter { it.kind == EvidenceKind.PHOTO }
-            "Videos" -> all.filter { it.kind == EvidenceKind.VIDEO }
-            else -> all
+            "Photos" -> visualEvidence.filter { it.kind == EvidenceKind.PHOTO }
+            "Videos" -> visualEvidence.filter { it.kind == EvidenceKind.VIDEO }
+            else -> visualEvidence
         }
     }
 

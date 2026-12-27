@@ -42,7 +42,11 @@ class MediaExportRepositoryImpl @Inject constructor(
             withContext(Dispatchers.IO) {
                 val source = File(uri)
                 if (!source.exists()) error("Source media not found: $uri")
-                val mimeType = if (kind == EvidenceKind.PHOTO) "image/jpeg" else "video/mp4"
+                val mimeType = when (kind) {
+                    EvidenceKind.PHOTO -> "image/jpeg"
+                    EvidenceKind.VIDEO -> "video/mp4"
+                    EvidenceKind.AUDIO -> "audio/mp4"
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     exportWithMediaStore(source, kind, mimeType)
                 } else {
@@ -53,15 +57,15 @@ class MediaExportRepositoryImpl @Inject constructor(
 
     private fun exportWithMediaStore(source: File, kind: EvidenceKind, mimeType: String) {
         val resolver = context.contentResolver
-        val collection = if (kind == EvidenceKind.PHOTO) {
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        } else {
-            MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        val collection = when (kind) {
+            EvidenceKind.PHOTO -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+            EvidenceKind.VIDEO -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+            EvidenceKind.AUDIO -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         }
-        val relativePath = if (kind == EvidenceKind.PHOTO) {
-            "${Environment.DIRECTORY_PICTURES}/Neruppu/"
-        } else {
-            "${Environment.DIRECTORY_MOVIES}/Neruppu/"
+        val relativePath = when (kind) {
+            EvidenceKind.PHOTO -> "${Environment.DIRECTORY_PICTURES}/Neruppu/"
+            EvidenceKind.VIDEO -> "${Environment.DIRECTORY_MOVIES}/Neruppu/"
+            EvidenceKind.AUDIO -> "${Environment.DIRECTORY_MUSIC}/Neruppu/"
         }
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, source.name)
@@ -84,10 +88,10 @@ class MediaExportRepositoryImpl @Inject constructor(
 
     @Suppress("DEPRECATION")
     private fun exportLegacy(source: File, kind: EvidenceKind, mimeType: String) {
-        val directoryType = if (kind == EvidenceKind.PHOTO) {
-            Environment.DIRECTORY_PICTURES
-        } else {
-            Environment.DIRECTORY_MOVIES
+        val directoryType = when (kind) {
+            EvidenceKind.PHOTO -> Environment.DIRECTORY_PICTURES
+            EvidenceKind.VIDEO -> Environment.DIRECTORY_MOVIES
+            EvidenceKind.AUDIO -> Environment.DIRECTORY_MUSIC
         }
         val directory = File(Environment.getExternalStoragePublicDirectory(directoryType), "Neruppu")
         if (!directory.exists() && !directory.mkdirs()) {

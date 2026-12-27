@@ -188,7 +188,11 @@ fun LogsScreen(
                 resolved.size == 1 -> {
                     val (contentUri, kind) = resolved.first()
                     Intent(Intent.ACTION_SEND).apply {
-                        type = if (kind == EvidenceKind.PHOTO) "image/jpeg" else "video/mp4"
+                        type = when (kind) {
+                            EvidenceKind.PHOTO -> "image/jpeg"
+                            EvidenceKind.VIDEO -> "video/mp4"
+                            EvidenceKind.AUDIO -> "audio/mp4"
+                        }
                         putExtra(Intent.EXTRA_STREAM, contentUri)
                         clipData = ClipData.newUri(context.contentResolver, "evidence", contentUri)
                     }
@@ -306,6 +310,11 @@ fun LogsScreen(
                     active = selectedSection == "Evidence",
                     onClick = { selectedSection = "Evidence" }
                 )
+                EventTag(
+                    text = "Audio",
+                    active = selectedSection == "Audio",
+                    onClick = { selectedSection = "Audio" }
+                )
             }
 
             if (selectedSection == "Events") {
@@ -383,10 +392,17 @@ fun LogsScreen(
                     }
                 }
             }
+            } else if (selectedSection == "Audio") {
+                AudioSection(
+                    items = allEvidence.filter { it.kind == EvidenceKind.AUDIO },
+                    onExportItems = { viewModel.exportToGallery(it.map { item -> item.uri to item.kind }) },
+                    onShareItems = { items -> shareMediaList(items.map { it.uri to it.kind }) },
+                    onDeleteItems = { items -> viewModel.deleteEvidenceItems(items) }
+                )
             } else {
                 EvidenceSection(
                     evidence = evidence,
-                    allEvidence = allEvidence,
+                    allEvidence = allEvidence.filter { it.kind != EvidenceKind.AUDIO },
                     selectedFilter = selectedEvidenceFilter,
                     onFilterChange = { viewModel.setEvidenceFilter(it) },
                     onExportMedia = ::requestExport,
@@ -477,6 +493,178 @@ private fun EvidenceScrollbar(
             topLeft = Offset(size.width - thumbWidth - 2.dp.toPx(), current.thumbTop),
             size = Size(thumbWidth, current.thumbHeight),
             cornerRadius = CornerRadius(thumbWidth / 2f, thumbWidth / 2f)
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AudioSection(
+    items: List<EvidenceItem>,
+    onExportItems: (List<EvidenceItem>) -> Unit,
+    onShareItems: (List<EvidenceItem>) -> Unit,
+    onDeleteItems: (List<EvidenceItem>) -> Unit
+) {
+    var selectedKeys by remember { mutableStateOf(setOf<String>()) }
+    var pendingDelete by remember { mutableStateOf<List<EvidenceItem>?>(null) }
+    val selectedItems = items.filter { it.selectionKey() in selectedKeys }
+    val zone = remember { ZoneId.systemDefault() }
+    val days = remember(items) {
+        items.mapIndexed { index, item -> IndexedValue(index, item) }
+            .groupBy { (_, item) -> item.timestamp.atZone(zone).toLocalDate() }
+            .toSortedMap(compareByDescending { it })
+            .map { (date, dayItems) -> EvidenceDay(date, dayItems) }
+    }
+    val listState = rememberLazyListState()
+    val context = LocalContext.current
+    val timeFormatter = remember(context) { android.text.format.DateFormat.getTimeFormat(context) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        if (selectedItems.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { selectedKeys = emptySet() }) {
+                    Icon(Icons.Default.Close, contentDescription = "Clear selection", tint = TextPrimary)
+                }
+                Text(
+                    text = "${selectedItems.size} selected",
+                    modifier = Modifier.weight(1f),
+                    color = TextPrimary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                TextButton(onClick = { selectedKeys = items.map { it.selectionKey() }.toSet() }) {
+                    Text("All", color = NeruppuOrange)
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(onClick = { onExportItems(selectedItems); selectedKeys = emptySet() }, modifier = Modifier.weight(1f)) { Text("Save") }
+                OutlinedButton(onClick = { onShareItems(selectedItems); selectedKeys = emptySet() }, modifier = Modifier.weight(1f)) { Text("Share") }
+                OutlinedButton(onClick = { pendingDelete = selectedItems }, modifier = Modifier.weight(1f)) { Text("Delete", color = NeruppuRed) }
+            }
+        } else {
+            Text(
+                text = if (items.size == 1) "1 recording" else "${items.size} recordings",
+                color = TextSecondary,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+        }
+
+        if (items.isEmpty()) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(Icons.Default.Mic, contentDescription = null, tint = BorderTertiary, modifier = Modifier.size(72.dp))
+                Spacer(modifier = Modifier.height(16.dp))
+                Text("No audio recordings yet", style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    "Audio clips recorded for events will appear here.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+            }
+        } else {
+            Box(modifier = Modifier.fillMaxSize()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    days.forEach { day ->
+                        stickyHeader(key = "audio-day-${day.date}") { EvidenceDateHeader(day.date) }
+                        itemsIndexed(
+                            day.items,
+                            key = { _, indexed -> "audio-${indexed.value.selectionKey()}" }
+                        ) { _, indexed ->
+                            val item = indexed.value
+                            val key = item.selectionKey()
+                            val selected = key in selectedKeys
+                            val selectionMode = selectedItems.isNotEmpty()
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp)
+                                    .background(BackgroundSecondary, RoundedCornerShape(12.dp))
+                                    .border(0.5.dp, if (selected) NeruppuOrange else BorderTertiary, RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        if (selectionMode) {
+                                            selectedKeys = if (selected) selectedKeys - key else selectedKeys + key
+                                        }
+                                    }
+                                    .padding(10.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Mic, contentDescription = null, tint = NeruppuBlue, modifier = Modifier.size(20.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            "Audio clip · ${timeFormatter.format(java.util.Date.from(item.timestamp))}",
+                                            color = TextPrimary,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        Text(
+                                            item.description,
+                                            color = TextSecondary,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    if (selectionMode) {
+                                        Icon(
+                                            if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                            contentDescription = if (selected) "Selected" else "Select",
+                                            tint = if (selected) NeruppuOrange else TextSecondary,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                AudioPlayer(uriString = item.uri)
+                            }
+                        }
+                    }
+                }
+                EvidenceScrollbar(listState = listState, modifier = Modifier.matchParentSize())
+            }
+        }
+    }
+
+    pendingDelete?.let { itemsToDelete ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Delete selected recordings?") },
+            text = {
+                Text(
+                    if (itemsToDelete.size == 1) "Permanently delete this audio file?"
+                    else "Permanently delete ${itemsToDelete.size} audio files?"
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteItems(itemsToDelete)
+                        selectedKeys = emptySet()
+                        pendingDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = NeruppuRed)
+                ) { Text("Delete", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("Cancel", color = TextSecondary) }
+            },
+            containerColor = Color.White,
+            shape = RoundedCornerShape(16.dp)
         )
     }
 }
@@ -907,6 +1095,7 @@ private fun EvidenceViewer(
                                 isActive = page == pagerState.currentPage,
                                 modifier = Modifier.fillMaxSize()
                             )
+                            EvidenceKind.AUDIO -> AudioPlayer(uriString = item.uri)
                         }
                     }
                 }
