@@ -280,7 +280,7 @@ fun SettingsScreen(
                         subLabel = when {
                             !saveAudioEnabled -> "Save audio off"
                             audioCaptureScope == AudioCaptureScope.ALL_EVENTS ->
-                                "${AudioDuration.label(audioClipDurationSeconds)} clip · all events"
+                                "${AudioDuration.label(audioClipDurationSeconds)} clip · all sensor events"
                             else -> "${AudioDuration.label(audioClipDurationSeconds)} clip · sound events only"
                         },
                         checked = saveAudioEnabled,
@@ -314,7 +314,7 @@ fun SettingsScreen(
                         ) {
                             listOf(
                                 AudioCaptureScope.SOUND_ONLY to "Sound events only",
-                                AudioCaptureScope.ALL_EVENTS to "All events"
+                                AudioCaptureScope.ALL_EVENTS to "All sensor events"
                             ).forEach { (value, label) ->
                                 val selected = audioCaptureScope == value
                                 Surface(
