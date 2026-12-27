@@ -78,7 +78,8 @@ fun SensorCard(
     value: String,
     progress: Float,
     color: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    valueIcon: ImageVector? = null
 ) {
     Column(
         modifier = modifier
@@ -89,7 +90,19 @@ fun SensorCard(
         Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
         Spacer(modifier = Modifier.height(8.dp))
         Text(name, color = TextSecondary, style = MaterialTheme.typography.labelMedium)
-        Text(value, color = TextPrimary, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (valueIcon != null) {
+                Icon(valueIcon, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+            }
+            Text(
+                value,
+                color = TextPrimary,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1
+            )
+        }
         Spacer(modifier = Modifier.height(8.dp))
         Box(
             modifier = Modifier

@@ -41,6 +41,7 @@ fun PixelPerfectDashboard(
     motionLevel: Float, // 0.0 to 100.0
     audioLevel: Float,  // Normalized 0.0 to 1.0
     lightLevel: Float,  // Normalized 0.0 to 1.0
+    showAudio: Boolean = true,
     backgroundColor: Color = ChartBackground,
     historySize: Int = 100
 ) {
@@ -83,14 +84,16 @@ fun PixelPerfectDashboard(
         }
 
         // Draw Audio (Middle)
-        audioHistory.forEachIndexed { index, value ->
-            val x = index * barWidth
-            val h = value * sectionHeight
-            drawRect(
-                color = audioColor.copy(alpha = 0.8f),
-                topLeft = Offset(x, (sectionHeight * 2) - h),
-                size = Size(barWidth, h)
-            )
+        if (showAudio) {
+            audioHistory.forEachIndexed { index, value ->
+                val x = index * barWidth
+                val h = value * sectionHeight
+                drawRect(
+                    color = audioColor.copy(alpha = 0.8f),
+                    topLeft = Offset(x, (sectionHeight * 2) - h),
+                    size = Size(barWidth, h)
+                )
+            }
         }
 
         // Draw Light (Bottom)

@@ -26,6 +26,10 @@ class ClearEventsWithPasswordUseCase @Inject constructor(
     private val sensorRepository: SensorRepository
 ) {
 
+    fun verifyCode(password: String): Boolean = runCatching {
+        deletePasswordRepository.verifyPassword(password)
+    }.getOrDefault(false)
+
     suspend fun execute(password: String): ClearEventsResult {
         val hasPassword = runCatching {
             deletePasswordRepository.hasPassword()

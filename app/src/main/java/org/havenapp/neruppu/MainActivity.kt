@@ -323,6 +323,7 @@ class MainActivity : ComponentActivity() {
                             val lightLevel by service.lightLevel.collectAsState()
                             val sessionStartTime by service.sessionStartTime.collectAsState()
                             val lastGuardedTime by service.lastGuardedTime.collectAsState()
+                            val soundPausedReason by service.soundPausedReason.collectAsState()
 
                             DashboardScreen(
                                 isMonitoring = isMonitoring,
@@ -330,6 +331,7 @@ class MainActivity : ComponentActivity() {
                                 audioLevel = audioLevel,
                                 lightLevel = lightLevel,
                                 accelerometerStable = true,
+                                soundPausedReason = soundPausedReason,
                                     onToggleMonitoring = {
                                         if (!isMonitoring) {
                                             val hasCamera = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED

@@ -98,8 +98,26 @@ class LogsViewModel @Inject constructor(
         }
     }
 
+    private var pendingEvidenceDelete: List<EvidenceItem>? = null
+
     fun deleteEvidenceItems(items: List<EvidenceItem>) {
         if (items.isEmpty()) return
+        pendingEvidenceDelete = items
+        viewModelScope.launch {
+            if (hasDeletePasswordUseCase.execute()) {
+                _deleteState.value = LogsDeleteUiState(showPasswordDialog = true, deleteMessage = null)
+            } else {
+                performEvidenceDelete(items)
+            }
+        }
+    }
+
+    private fun performEvidenceDelete(items: List<EvidenceItem>) {
+        pendingEvidenceDelete = null
+        _deleteState.value = _deleteState.value.copy(
+            showPasswordDialog = false,
+            deleteMessage = null
+        )
         viewModelScope.launch {
             val result = runCatching {
                 sensorRepository.deleteEvidenceItems(items.map { it.eventId to it.kind })
@@ -109,6 +127,22 @@ class LogsViewModel @Inject constructor(
             } else {
                 "Delete failed"
             }
+        }
+    }
+
+    fun submitCode(password: String) {
+        val evidence = pendingEvidenceDelete
+        if (evidence != null) {
+            if (clearEventsWithPasswordUseCase.verifyCode(password)) {
+                performEvidenceDelete(evidence)
+            } else {
+                _deleteState.value = _deleteState.value.copy(
+                    showPasswordDialog = false,
+                    deleteMessage = LogsDeleteMessage.Error("Password is incorrect.")
+                )
+            }
+        } else {
+            clearLogs(password)
         }
     }
 
@@ -170,6 +204,7 @@ class LogsViewModel @Inject constructor(
     }
 
     fun hidePasswordDialog() {
+        pendingEvidenceDelete = null
         _deleteState.value = _deleteState.value.copy(showPasswordDialog = false)
     }
 

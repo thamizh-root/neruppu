@@ -65,6 +65,7 @@ fun DashboardScreen(
     onToggleMonitoring: () -> Unit,
     sessionStartTime: Long = 0L,
     lastGuardedTime: Long = 0L,
+    soundPausedReason: String? = null,
     // Camera integration
     useFrontCamera: Boolean = false
 ) {
@@ -110,7 +111,8 @@ fun DashboardScreen(
                                 .border(0.5.dp, BorderTertiary, RoundedCornerShape(12.dp)),
                             motionLevel = motionLevel.toFloat(),
                             audioLevel = (audioLevel / AUDIO_MAX_RMS).coerceIn(0f, 1f),
-                            lightLevel = (lightLevel / LIGHT_MAX_LUX).coerceIn(0f, 1f)
+                            lightLevel = (lightLevel / LIGHT_MAX_LUX).coerceIn(0f, 1f),
+                            showAudio = soundPausedReason == null
                         )
                         
                         Spacer(modifier = Modifier.height(16.dp))
@@ -119,7 +121,8 @@ fun DashboardScreen(
                             motionLevel = motionLevel,
                             audioLevel = audioLevel,
                             lightLevel = lightLevel,
-                            accelerometerStable = accelerometerStable
+                            accelerometerStable = accelerometerStable,
+                            soundPausedReason = soundPausedReason
                         )
                     }
                 } else {
@@ -294,7 +297,8 @@ fun SensorGrid(
     motionLevel: Double,
     audioLevel: Float,
     lightLevel: Float,
-    accelerometerStable: Boolean
+    accelerometerStable: Boolean,
+    soundPausedReason: String? = null
 ) {
     Column {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -309,8 +313,14 @@ fun SensorGrid(
             SensorCard(
                 icon = Icons.Default.Mic,
                 name = "Sound",
-                value = "${audioLevel.toInt()} RMS",
-                progress = (audioLevel / AUDIO_MAX_RMS).coerceIn(0f, 1f),
+                value = when (soundPausedReason) {
+                    null -> "${audioLevel.toInt()} RMS"
+                    "video recording" -> "Video recording"
+                    "audio recording" -> "Audio recording"
+                    else -> soundPausedReason
+                },
+                valueIcon = soundPausedReason?.let { Icons.Default.Pause },
+                progress = if (soundPausedReason != null) 0f else (audioLevel / AUDIO_MAX_RMS).coerceIn(0f, 1f),
                 color = NeruppuBlue,
                 modifier = Modifier.weight(1f)
             )

@@ -109,6 +109,9 @@ class MonitoringService : LifecycleService() {
     private val _audioLevel = MutableStateFlow(0f)
     val audioLevel: StateFlow<Float> = _audioLevel
 
+    private val _soundPausedReason = MutableStateFlow<String?>(null)
+    val soundPausedReason: StateFlow<String?> = _soundPausedReason
+
     private val _lightLevel = MutableStateFlow(0f)
     val lightLevel: StateFlow<Float> = _lightLevel
 
@@ -431,6 +434,9 @@ class MonitoringService : LifecycleService() {
         uiSensorsJob = null
         sensorsJob?.cancel()
         sensorsJob = null
+        isRecordingAudio.set(false)
+        _audioLevel.value = 0f
+        _soundPausedReason.value = null
     }
 
 
@@ -574,6 +580,7 @@ class MonitoringService : LifecycleService() {
             try {
                 // STOP microphone monitoring to release the AudioRecord instance
                 Log.d("MonitoringService", "Stopping microphone monitoring to allow recording...")
+                _soundPausedReason.value = "audio recording"
                 microphoneJob?.cancel()
                 microphoneJob = null
                 // Wait a bit for the driver to close the AudioRecord
@@ -595,6 +602,7 @@ class MonitoringService : LifecycleService() {
                 
                 // RESUME monitoring ASAP
                 isRecordingAudio.set(false)
+                _soundPausedReason.value = null
                 Log.d("MonitoringService", "Resetting audio recording flag and restarting monitoring.")
                 startMicrophoneMonitoring()
                 
@@ -722,6 +730,7 @@ class MonitoringService : LifecycleService() {
             "Recording ${durationMs / 1000}s video clip for event $eventId"
         )
         // Release AudioRecord before MediaRecorder starts capturing audio for the clip.
+        _soundPausedReason.value = "video recording"
         microphoneJob?.cancel()
         microphoneJob = null
         try {
@@ -738,6 +747,7 @@ class MonitoringService : LifecycleService() {
         } catch (e: Exception) {
             Log.e("MonitoringService", "Video capture failed for event $eventId", e)
         } finally {
+            _soundPausedReason.value = null
             if (_isMonitoring.value) {
                 startMicrophoneMonitoring()
             }

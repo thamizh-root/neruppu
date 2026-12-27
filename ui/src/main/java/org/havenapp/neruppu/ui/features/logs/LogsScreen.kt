@@ -41,6 +41,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -95,6 +97,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -288,7 +291,7 @@ fun LogsScreen(
                     password = password,
                     onPasswordChange = { password = it },
                     onConfirm = {
-                        viewModel.clearLogs(password)
+                        viewModel.submitCode(password)
                         password = ""
                     },
                     onDismiss = {
@@ -418,7 +421,9 @@ private data class EvidenceDay(
 
 private data class ScrollbarMetrics(
     val thumbTop: Float,
-    val thumbHeight: Float
+    val thumbHeight: Float,
+    val viewportHeight: Float,
+    val maxScroll: Float
 )
 
 private fun evidenceDateLabel(date: LocalDate, today: LocalDate = LocalDate.now()): String {
@@ -451,42 +456,71 @@ private fun EvidenceScrollbar(
     listState: LazyListState,
     modifier: Modifier = Modifier
 ) {
-    val minThumbPx = with(LocalDensity.current) { 32.dp.toPx() }
-    val metrics by remember(listState) {
-        derivedStateOf {
-            val info = listState.layoutInfo
-            val total = info.totalItemsCount
-            val visible = info.visibleItemsInfo
-            if (total == 0 || visible.isEmpty()) {
-                null
-            } else {
-                val viewportHeight = info.viewportSize.height.toFloat()
-                val averageItemHeight = visible.sumOf { it.size.toDouble() }.toFloat() / visible.size
-                val contentHeight = averageItemHeight * total
-                if (contentHeight <= viewportHeight || viewportHeight <= 0f) {
-                    null
-                } else {
-                    val thumbHeight = (viewportHeight / contentHeight * viewportHeight)
-                        .coerceIn(minThumbPx, viewportHeight)
-                    val first = visible.first()
-                    val scrollOffset = first.index * averageItemHeight + first.offset
-                    val maxScroll = (contentHeight - viewportHeight).coerceAtLeast(1f)
-                    val thumbTop = (scrollOffset / maxScroll * (viewportHeight - thumbHeight))
-                        .coerceIn(0f, (viewportHeight - thumbHeight).coerceAtLeast(0f))
-                    ScrollbarMetrics(thumbTop, thumbHeight)
-                }
-            }
+    val minThumbPx = with(LocalDensity.current) { 40.dp.toPx() }
+    val scope = rememberCoroutineScope()
+    var dragging by remember { mutableStateOf(false) }
+    val info = listState.layoutInfo
+    val visible = info.visibleItemsInfo
+    val metrics = if (info.totalItemsCount > 0 && visible.isNotEmpty()) {
+        val viewportHeight = info.viewportSize.height.toFloat()
+        val averageItemHeight = visible.sumOf { it.size.toDouble() }.toFloat() / visible.size
+        val contentHeight = averageItemHeight * info.totalItemsCount
+        if (contentHeight > viewportHeight && viewportHeight > 0f) {
+            val thumbHeight = (viewportHeight / contentHeight * viewportHeight)
+                .coerceIn(minThumbPx, viewportHeight)
+            val first = visible.first()
+            val scrollOffset = first.index * averageItemHeight + first.offset
+            val maxScroll = (contentHeight - viewportHeight).coerceAtLeast(1f)
+            val thumbTop = (scrollOffset / maxScroll * (viewportHeight - thumbHeight))
+                .coerceIn(0f, (viewportHeight - thumbHeight).coerceAtLeast(0f))
+            ScrollbarMetrics(thumbTop, thumbHeight, viewportHeight, maxScroll)
+        } else {
+            null
         }
+    } else {
+        null
     }
     val current = metrics ?: return
-    Canvas(modifier = modifier) {
-        val thumbWidth = 3.dp.toPx()
-        drawRoundRect(
-            color = TextSecondary.copy(alpha = 0.55f),
-            topLeft = Offset(size.width - thumbWidth - 2.dp.toPx(), current.thumbTop),
-            size = Size(thumbWidth, current.thumbHeight),
-            cornerRadius = CornerRadius(thumbWidth / 2f, thumbWidth / 2f)
-        )
+    val thumbColor = TextSecondary.copy(alpha = if (dragging) 0.9f else 0.65f)
+    Box(
+        modifier = modifier.pointerInput(listState) {
+            detectVerticalDragGestures(
+                onDragStart = { dragging = true },
+                onDragEnd = { dragging = false },
+                onDragCancel = { dragging = false },
+                onVerticalDrag = { change, dragAmount ->
+                    change.consume()
+                    val layout = listState.layoutInfo
+                    val vis = layout.visibleItemsInfo
+                    if (layout.totalItemsCount == 0 || vis.isEmpty()) {
+                        return@detectVerticalDragGestures
+                    }
+                    val viewportHeight = layout.viewportSize.height.toFloat()
+                    val avgHeight = vis.sumOf { it.size.toDouble() }.toFloat() / vis.size
+                    val contentHeight = avgHeight * layout.totalItemsCount
+                    if (viewportHeight <= 0f || contentHeight <= viewportHeight) {
+                        return@detectVerticalDragGestures
+                    }
+                    val thumbHeight = (viewportHeight / contentHeight * viewportHeight)
+                        .coerceIn(minThumbPx, viewportHeight)
+                    val thumbRange = (viewportHeight - thumbHeight).coerceAtLeast(1f)
+                    val maxScroll = (contentHeight - viewportHeight).coerceAtLeast(1f)
+                    scope.launch {
+                        listState.scrollBy(dragAmount / thumbRange * maxScroll)
+                    }
+                }
+            )
+        }
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val thumbWidth = 4.dp.toPx()
+            drawRoundRect(
+                color = thumbColor,
+                topLeft = Offset(size.width - thumbWidth, current.thumbTop),
+                size = Size(thumbWidth, current.thumbHeight),
+                cornerRadius = CornerRadius(thumbWidth / 2f, thumbWidth / 2f)
+            )
+        }
     }
 }
 
@@ -681,7 +715,11 @@ private fun EvidenceSection(
                 }
                 EvidenceScrollbar(
                     listState = listState,
-                    modifier = Modifier.matchParentSize()
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .fillMaxHeight()
+                        .width(40.dp)
+                        .padding(end = 24.dp)
                 )
             }
         }
