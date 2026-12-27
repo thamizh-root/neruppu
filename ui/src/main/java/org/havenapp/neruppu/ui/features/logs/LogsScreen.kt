@@ -513,7 +513,7 @@ private fun EvidenceScrollbar(
         }
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val thumbWidth = 4.dp.toPx()
+            val thumbWidth = 5.dp.toPx()
             drawRoundRect(
                 color = thumbColor,
                 topLeft = Offset(size.width - thumbWidth, current.thumbTop),
@@ -718,8 +718,8 @@ private fun EvidenceSection(
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .fillMaxHeight()
-                        .width(40.dp)
-                        .padding(end = 24.dp)
+                        .width(44.dp)
+                        .padding(end = 20.dp)
                 )
             }
         }
