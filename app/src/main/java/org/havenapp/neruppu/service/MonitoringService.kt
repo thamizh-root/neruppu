@@ -51,6 +51,9 @@ import org.havenapp.neruppu.domain.model.Event
 import org.havenapp.neruppu.domain.model.SensorType
 import org.havenapp.neruppu.domain.model.SensorEvent
 import org.havenapp.neruppu.domain.model.AlertTarget
+import org.havenapp.neruppu.domain.util.AudioCapturePolicy
+import org.havenapp.neruppu.domain.util.AudioCaptureScope
+import org.havenapp.neruppu.domain.util.AudioDuration
 import org.havenapp.neruppu.domain.repository.AlertTargetRepository
 import org.havenapp.neruppu.domain.repository.MediaUploadRepository
 import org.havenapp.neruppu.domain.repository.SensorRepository
@@ -134,7 +137,7 @@ class MonitoringService : LifecycleService() {
                     updatePrefValues()
                     startMonitoring()
                 }
-                "audio_threshold", "save_photos" -> {
+                "audio_threshold", "save_photos", "save_audio_enabled", "save_audio_scope", "audio_clip_duration_seconds" -> {
                     Log.d("MonitoringService", "Prefs changed ($key), updating values...")
                     updatePrefValues()
                     if (key == "audio_threshold") startMicrophoneMonitoring()
@@ -144,6 +147,9 @@ class MonitoringService : LifecycleService() {
     }
 
     private var savePhotosPref = true
+    private var saveAudioEnabledPref = true
+    private var audioCaptureScopePref = AudioCaptureScope.DEFAULT
+    private var audioClipDurationSecondsPref = AudioDuration.DEFAULT_SECONDS
     private var sensitivityPref = 15f
     private var useFrontCameraPref = false
     private var audioThresholdPref = 200f
@@ -151,10 +157,22 @@ class MonitoringService : LifecycleService() {
     private fun updatePrefValues() {
         val prefs = getSharedPreferences("neruppu_prefs", MODE_PRIVATE)
         savePhotosPref = prefs.getBoolean("save_photos", true)
+        saveAudioEnabledPref = prefs.getBoolean("save_audio_enabled", true)
+        audioCaptureScopePref = AudioCaptureScope.normalize(
+            prefs.getString(AudioCaptureScope.PREF_KEY, AudioCaptureScope.DEFAULT)
+        )
+        val legacySeconds = prefs.getFloat("audio_capture_duration", AudioDuration.DEFAULT_SECONDS.toFloat())
+            .toInt()
+        audioClipDurationSecondsPref = AudioDuration.sanitize(
+            prefs.getInt("audio_clip_duration_seconds", legacySeconds)
+        )
         sensitivityPref = prefs.getFloat("motion_sensitivity", 15f)
         useFrontCameraPref = prefs.getBoolean("use_front_camera", false)
         audioThresholdPref = prefs.getFloat("audio_threshold", 200f)
     }
+
+    private fun shouldRecordAudioForEvent(type: SensorType): Boolean =
+        AudioCapturePolicy.shouldRecord(type, saveAudioEnabledPref, audioCaptureScopePref)
 
     override fun onBind(intent: Intent): IBinder? {
         super.onBind(intent)
@@ -162,6 +180,7 @@ class MonitoringService : LifecycleService() {
     }
 
     private var isRecordingAudio = AtomicBoolean(false)
+    private val microphoneEventGuardMs = 3_000L
     private var lastNoiseTime = 0L
     private var lastEventTime = ConcurrentHashMap<SensorType, Long>()
     private var microphoneJob: Job? = null
@@ -485,7 +504,12 @@ class MonitoringService : LifecycleService() {
                         Log.i("MonitoringService", "AUDIO TRIGGER (SPIKE): $spike (Threshold: $threshold, Fast: $fastBaseline, Slow: $slowBaseline)")
                         serviceScope.launch {
                             val eventId = handleEvent(SensorType.MICROPHONE, "Acoustic spike detected: ${spike.toInt()}")
-                            startAudioRecording(eventId)
+                            if (eventId > 0 && shouldRecordAudioForEvent(SensorType.MICROPHONE)) {
+                                startAudioRecording(eventId)
+                            } else {
+                                delay(microphoneEventGuardMs)
+                                isRecordingAudio.set(false)
+                            }
                         }
                     } else if (spike > (threshold * 0.5f)) {
                         // Log near-misses to help user calibrate
@@ -498,8 +522,7 @@ class MonitoringService : LifecycleService() {
     private fun startAudioRecording(eventId: Long = -1) {
         // isRecordingAudio is already set to true in the trigger block
         
-        val captureDuration = (getSharedPreferences("neruppu_prefs", MODE_PRIVATE)
-            .getFloat("audio_capture_duration", 5f) * 1000).toLong()
+        val captureDuration = audioClipDurationSecondsPref * 1000L
 
         serviceScope.launch {
             var audioFile: File? = null
@@ -626,6 +649,14 @@ class MonitoringService : LifecycleService() {
             androidx.work.ExistingWorkPolicy.REPLACE,
             notificationWork
         )
+
+        if (id > 0 && type != SensorType.MICROPHONE && shouldRecordAudioForEvent(type)) {
+            if (isRecordingAudio.compareAndSet(false, true)) {
+                startAudioRecording(id)
+            } else {
+                Log.d("MonitoringService", "Audio recording already active; skipping clip for $type")
+            }
+        }
 
         Log.i("MonitoringService", "EVENT PROCESSED: $type (Local ID: $id)")
         return id
