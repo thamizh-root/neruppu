@@ -30,13 +30,23 @@ class AttachAudioToEventUseCase @Inject constructor(
         eventId: Long,
         tempAudioFile: File,
         timestamp: Long
-    ): Result<Unit> = runCatching {
-        println("Neruppu: Attaching audio to event $eventId")
+    ): Result<Unit> = executeForEvents(listOf(eventId), tempAudioFile, timestamp).map { }
+
+    suspend fun executeForEvents(
+        eventIds: List<Long>,
+        tempAudioFile: File,
+        timestamp: Long
+    ): Result<String> = runCatching {
+        require(eventIds.isNotEmpty()) { "No event id to attach audio to" }
+        println("Neruppu: Attaching audio to events $eventIds")
 
         val savedAudio = mediaStorage.saveAudio(tempAudioFile, timestamp).getOrNull()
             ?: error("Failed to save audio file to permanent storage")
 
-        sensorRepository.updateEventAudio(eventId, savedAudio.absolutePath)
-        println("Neruppu: Database updated with audio URI for event $eventId")
+        eventIds.forEach { eventId ->
+            sensorRepository.updateEventAudio(eventId, savedAudio.absolutePath)
+        }
+        println("Neruppu: Database updated with audio URI for events $eventIds")
+        savedAudio.absolutePath
     }
 }

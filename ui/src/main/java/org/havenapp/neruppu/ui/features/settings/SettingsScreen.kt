@@ -83,6 +83,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import org.havenapp.neruppu.domain.util.AudioCaptureScope
+import org.havenapp.neruppu.domain.util.AudioDuration
 import org.havenapp.neruppu.core.ui.theme.BackgroundPrimary
 import org.havenapp.neruppu.core.ui.theme.BackgroundSecondary
 import org.havenapp.neruppu.core.ui.theme.BorderTertiary
@@ -111,6 +113,12 @@ fun SettingsScreen(
     onPushAlertsToggle: (Boolean) -> Unit,
     savePhotos: Boolean,
     onSavePhotosToggle: (Boolean) -> Unit,
+    saveAudioEnabled: Boolean = true,
+    onSaveAudioToggle: (Boolean) -> Unit = {},
+    audioCaptureScope: String = AudioCaptureScope.SOUND_ONLY,
+    onAudioCaptureScopeChange: (String) -> Unit = {},
+    audioClipDurationSeconds: Int = AudioDuration.DEFAULT_SECONDS,
+    onAudioClipDurationChange: (Int) -> Unit = {},
     telegramViewModel: TelegramSettingsViewModel = hiltViewModel(),
     matrixViewModel: MatrixSettingsViewModel = hiltViewModel(),
     deletePasswordViewModel: DeletePasswordSettingsViewModel = hiltViewModel()
@@ -266,6 +274,113 @@ fun SettingsScreen(
                         checked = savePhotos,
                         onCheckedChange = onSavePhotosToggle
                     )
+                    SettingRow(
+                        icon = Icons.Default.Mic,
+                        label = "Save audio",
+                        subLabel = when {
+                            !saveAudioEnabled -> "Save audio off"
+                            audioCaptureScope == AudioCaptureScope.ALL_EVENTS ->
+                                "${AudioDuration.label(audioClipDurationSeconds)} clip · all sensor events"
+                            else -> "${AudioDuration.label(audioClipDurationSeconds)} clip · sound events only"
+                        },
+                        checked = saveAudioEnabled,
+                        onCheckedChange = onSaveAudioToggle
+                    )
+                }
+
+                if (saveAudioEnabled) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(BackgroundSecondary, RoundedCornerShape(12.dp))
+                            .border(0.5.dp, BorderTertiary, RoundedCornerShape(12.dp))
+                            .padding(12.dp)
+                    ) {
+                        Text(
+                            text = "Save audio for",
+                            color = TextPrimary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "Choose which events record an audio clip",
+                            color = TextSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                AudioCaptureScope.SOUND_ONLY to "Sound events only",
+                                AudioCaptureScope.ALL_EVENTS to "All sensor events"
+                            ).forEach { (value, label) ->
+                                val selected = audioCaptureScope == value
+                                Surface(
+                                    onClick = { onAudioCaptureScopeChange(value) },
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = if (selected) NeruppuOrange else Color.Transparent,
+                                    border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, BorderTertiary),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (selected) Color.White else TextSecondary,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        modifier = Modifier.padding(vertical = 8.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Audio clip length",
+                                color = TextPrimary,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "Estimated size: ${AudioDuration.estimatedSizeLabel(audioClipDurationSeconds)}",
+                                color = TextSecondary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            AudioDuration.PRESETS_SECONDS.forEach { seconds ->
+                                val selected = audioClipDurationSeconds == seconds
+                                Surface(
+                                    onClick = { onAudioClipDurationChange(seconds) },
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = if (selected) NeruppuOrange else Color.Transparent,
+                                    border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, BorderTertiary),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = AudioDuration.label(seconds),
+                                        color = if (selected) Color.White else TextSecondary,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        maxLines = 1,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 8.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 SectionTitle("Log deletion")

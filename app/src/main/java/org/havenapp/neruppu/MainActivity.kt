@@ -50,6 +50,8 @@ import org.havenapp.neruppu.core.ui.theme.NeruppuOrange
 import org.havenapp.neruppu.core.ui.theme.NeruppuTheme
 import org.havenapp.neruppu.core.ui.theme.TextPrimary
 import org.havenapp.neruppu.core.ui.theme.TextSecondary
+import org.havenapp.neruppu.domain.util.AudioCaptureScope
+import org.havenapp.neruppu.domain.util.AudioDuration
 import org.havenapp.neruppu.service.MonitoringService
 import org.havenapp.neruppu.ui.features.dashboard.DashboardScreen
 import org.havenapp.neruppu.ui.features.logs.LogsScreen
@@ -194,6 +196,21 @@ class MainActivity : ComponentActivity() {
         var soundThreshold by remember { mutableStateOf(prefs.getFloat("sound_threshold", 0.6f)) }
         var pushAlerts by remember { mutableStateOf(prefs.getBoolean("push_alerts", true)) }
         var savePhotos by remember { mutableStateOf(prefs.getBoolean("save_photos", true)) }
+        var saveAudioEnabled by remember { mutableStateOf(prefs.getBoolean("save_audio_enabled", true)) }
+        var audioCaptureScope by remember {
+            mutableStateOf(
+                AudioCaptureScope.normalize(
+                    prefs.getString(AudioCaptureScope.PREF_KEY, AudioCaptureScope.DEFAULT)
+                )
+            )
+        }
+        var audioClipDurationSeconds by remember {
+            mutableIntStateOf(
+                AudioDuration.sanitize(
+                    prefs.getInt("audio_clip_duration_seconds", AudioDuration.DEFAULT_SECONDS)
+                )
+            )
+        }
         var useFrontCamera by remember { mutableStateOf(prefs.getBoolean("use_front_camera", false)) }
 
         Scaffold(
@@ -336,6 +353,26 @@ class MainActivity : ComponentActivity() {
                             onSavePhotosToggle = {
                                 savePhotos = it
                                 prefs.edit().putBoolean("save_photos", it).apply()
+                            },
+                            saveAudioEnabled = saveAudioEnabled,
+                            onSaveAudioToggle = {
+                                saveAudioEnabled = it
+                                prefs.edit().putBoolean("save_audio_enabled", it).apply()
+                            },
+                            audioCaptureScope = audioCaptureScope,
+                            onAudioCaptureScopeChange = { scope ->
+                                audioCaptureScope = AudioCaptureScope.normalize(scope)
+                                prefs.edit()
+                                    .putString(AudioCaptureScope.PREF_KEY, audioCaptureScope)
+                                    .apply()
+                            },
+                            audioClipDurationSeconds = audioClipDurationSeconds,
+                            onAudioClipDurationChange = { seconds ->
+                                val sanitized = AudioDuration.sanitize(seconds)
+                                audioClipDurationSeconds = sanitized
+                                prefs.edit()
+                                    .putInt("audio_clip_duration_seconds", sanitized)
+                                    .apply()
                             }
                         )
                     }
