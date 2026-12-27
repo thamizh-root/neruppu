@@ -137,7 +137,15 @@ class LogsViewModelTest {
             sensorType = org.havenapp.neruppu.domain.model.SensorType.CAMERA_MOTION,
             description = "Motion"
         )
-        every { sensorRepository.getEvidence("Photos") } returns flowOf(listOf(photo))
+        val video = org.havenapp.neruppu.domain.model.EvidenceItem(
+            eventId = 2L,
+            kind = org.havenapp.neruppu.domain.model.EvidenceKind.VIDEO,
+            uri = "/tmp/video.mp4",
+            timestamp = java.time.Instant.ofEpochMilli(2000L),
+            sensorType = org.havenapp.neruppu.domain.model.SensorType.CAMERA_MOTION,
+            description = "Motion"
+        )
+        every { sensorRepository.getEvidence("All") } returns flowOf(listOf(photo, video))
 
         viewModel.setEvidenceFilter("Photos")
 

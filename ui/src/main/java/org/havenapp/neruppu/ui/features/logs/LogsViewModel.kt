@@ -59,9 +59,15 @@ class LogsViewModel @Inject constructor(
         sensorRepository.getEvents(filter)
     }.cachedIn(viewModelScope)
 
+    val allEvidence: Flow<List<EvidenceItem>> = sensorRepository.getEvidence("All")
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    val evidence: Flow<List<EvidenceItem>> = _evidenceFilter.flatMapLatest { filter ->
-        sensorRepository.getEvidence(filter)
+    val evidence: Flow<List<EvidenceItem>> = combine(allEvidence, _evidenceFilter) { all, filter ->
+        when (filter) {
+            "Photos" -> all.filter { it.kind == EvidenceKind.PHOTO }
+            "Videos" -> all.filter { it.kind == EvidenceKind.VIDEO }
+            else -> all
+        }
     }
 
     fun setFilter(filter: String) {

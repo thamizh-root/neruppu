@@ -35,6 +35,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -46,7 +47,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -84,10 +87,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -118,7 +125,9 @@ import org.havenapp.neruppu.domain.model.UploadStatus
 import org.havenapp.neruppu.ui.R
 import org.havenapp.neruppu.ui.components.ScreenHeader
 import java.io.File
+import java.util.Locale
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -132,6 +141,7 @@ fun LogsScreen(
     val selectedFilter by viewModel.filter.collectAsState()
     val selectedEvidenceFilter by viewModel.evidenceFilter.collectAsState()
     val evidence by viewModel.evidence.collectAsState(initial = emptyList())
+    val allEvidence by viewModel.allEvidence.collectAsState(initial = emptyList())
     val deleteState by viewModel.deleteState.collectAsState()
     val exportMessage by viewModel.exportMessage.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -376,6 +386,7 @@ fun LogsScreen(
             } else {
                 EvidenceSection(
                     evidence = evidence,
+                    allEvidence = allEvidence,
                     selectedFilter = selectedEvidenceFilter,
                     onFilterChange = { viewModel.setEvidenceFilter(it) },
                     onExportMedia = ::requestExport,
@@ -391,9 +402,90 @@ fun LogsScreen(
 
 private fun EvidenceItem.selectionKey(): String = "$eventId:${kind.name}:$uri"
 
+private data class EvidenceDay(
+    val date: LocalDate,
+    val items: List<IndexedValue<EvidenceItem>>
+)
+
+private data class ScrollbarMetrics(
+    val thumbTop: Float,
+    val thumbHeight: Float
+)
+
+private fun evidenceDateLabel(date: LocalDate, today: LocalDate = LocalDate.now()): String {
+    if (date == today) return "Today"
+    if (date == today.minusDays(1)) return "Yesterday"
+    val pattern = if (date.year == today.year) "EEEE, d MMMM" else "EEEE, d MMMM yyyy"
+    return date.format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
+        .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
+}
+
+@Composable
+private fun EvidenceDateHeader(date: LocalDate) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(BackgroundPrimary)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+    ) {
+        Text(
+            text = evidenceDateLabel(date),
+            color = TextPrimary,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+@Composable
+private fun EvidenceScrollbar(
+    listState: LazyListState,
+    modifier: Modifier = Modifier
+) {
+    val minThumbPx = with(LocalDensity.current) { 32.dp.toPx() }
+    val metrics by remember(listState) {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val total = info.totalItemsCount
+            val visible = info.visibleItemsInfo
+            if (total == 0 || visible.isEmpty()) {
+                null
+            } else {
+                val viewportHeight = info.viewportSize.height.toFloat()
+                val averageItemHeight = visible.sumOf { it.size.toDouble() }.toFloat() / visible.size
+                val contentHeight = averageItemHeight * total
+                if (contentHeight <= viewportHeight || viewportHeight <= 0f) {
+                    null
+                } else {
+                    val thumbHeight = (viewportHeight / contentHeight * viewportHeight)
+                        .coerceIn(minThumbPx, viewportHeight)
+                    val first = visible.first()
+                    val scrollOffset = first.index * averageItemHeight + first.offset
+                    val maxScroll = (contentHeight - viewportHeight).coerceAtLeast(1f)
+                    val thumbTop = (scrollOffset / maxScroll * (viewportHeight - thumbHeight))
+                        .coerceIn(0f, (viewportHeight - thumbHeight).coerceAtLeast(0f))
+                    ScrollbarMetrics(thumbTop, thumbHeight)
+                }
+            }
+        }
+    }
+    val current = metrics ?: return
+    Canvas(modifier = modifier) {
+        val thumbWidth = 3.dp.toPx()
+        drawRoundRect(
+            color = TextSecondary.copy(alpha = 0.55f),
+            topLeft = Offset(size.width - thumbWidth - 2.dp.toPx(), current.thumbTop),
+            size = Size(thumbWidth, current.thumbHeight),
+            cornerRadius = CornerRadius(thumbWidth / 2f, thumbWidth / 2f)
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun EvidenceSection(
     evidence: List<EvidenceItem>,
+    allEvidence: List<EvidenceItem>,
     selectedFilter: String,
     onFilterChange: (String) -> Unit,
     onExportMedia: (String, EvidenceKind) -> Unit,
@@ -406,6 +498,8 @@ private fun EvidenceSection(
     var selectedKeys by remember { mutableStateOf(setOf<String>()) }
     var pendingDelete by remember { mutableStateOf<List<EvidenceItem>?>(null) }
     val selectedItems = evidence.filter { it.selectionKey() in selectedKeys }
+    val photoCount = allEvidence.count { it.kind == EvidenceKind.PHOTO }
+    val videoCount = allEvidence.count { it.kind == EvidenceKind.VIDEO }
 
     Column(modifier = Modifier.fillMaxSize()) {
         if (selectedItems.isNotEmpty()) {
@@ -465,9 +559,9 @@ private fun EvidenceSection(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                EventTag("All", active = selectedFilter == "All", onClick = { onFilterChange("All") })
-                EventTag("Photos", active = selectedFilter == "Photos", onClick = { onFilterChange("Photos") })
-                EventTag("Videos", active = selectedFilter == "Videos", onClick = { onFilterChange("Videos") })
+                EventTag("All (${allEvidence.size})", active = selectedFilter == "All", onClick = { onFilterChange("All") })
+                EventTag("Photos ($photoCount)", active = selectedFilter == "Photos", onClick = { onFilterChange("Photos") })
+                EventTag("Videos ($videoCount)", active = selectedFilter == "Videos", onClick = { onFilterChange("Videos") })
             }
         }
 
@@ -501,36 +595,68 @@ private fun EvidenceSection(
                 )
             }
         } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                itemsIndexed(evidence, key = { _, item -> item.selectionKey() }) { index, item ->
-                    val key = item.selectionKey()
-                    val selected = key in selectedKeys
-                    val selectionMode = selectedItems.isNotEmpty()
-                    EvidenceTile(
-                        item = item,
-                        selected = selected,
-                        onClick = {
-                            if (selectionMode) {
-                                selectedKeys = if (selected) selectedKeys - key else selectedKeys + key
-                            } else {
-                                selectedIndex = index
-                            }
-                        },
-                        onLongClick = {
-                            selectedKeys = if (selectionMode) {
-                                if (selected) selectedKeys - key else selectedKeys + key
-                            } else {
-                                setOf(key)
+            val zone = remember { ZoneId.systemDefault() }
+            val days = remember(evidence) {
+                evidence.mapIndexed { index, item -> IndexedValue(index, item) }
+                    .groupBy { (_, item) -> item.timestamp.atZone(zone).toLocalDate() }
+                    .toSortedMap(compareByDescending { it })
+                    .map { (date, items) -> EvidenceDay(date, items) }
+            }
+            val listState = rememberLazyListState()
+            Box(modifier = Modifier.fillMaxSize()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    days.forEach { day ->
+                        stickyHeader(key = "day-${day.date}") {
+                            EvidenceDateHeader(day.date)
+                        }
+                        val rows = day.items.chunked(3)
+                        itemsIndexed(rows, key = { rowIndex, _ -> "row-${day.date}-$rowIndex" }) { _, row ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                row.forEach { (index, item) ->
+                                    val key = item.selectionKey()
+                                    val selected = key in selectedKeys
+                                    val selectionMode = selectedItems.isNotEmpty()
+                                    EvidenceTile(
+                                        item = item,
+                                        selected = selected,
+                                        onClick = {
+                                            if (selectionMode) {
+                                                selectedKeys = if (selected) selectedKeys - key else selectedKeys + key
+                                            } else {
+                                                selectedIndex = index
+                                            }
+                                        },
+                                        onLongClick = {
+                                            selectedKeys = if (selectionMode) {
+                                                if (selected) selectedKeys - key else selectedKeys + key
+                                            } else {
+                                                setOf(key)
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                repeat(3 - row.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
                             }
                         }
-                    )
+                    }
                 }
+                EvidenceScrollbar(
+                    listState = listState,
+                    modifier = Modifier.matchParentSize()
+                )
             }
         }
     }
@@ -584,13 +710,14 @@ private fun EvidenceTile(
     item: EvidenceItem,
     selected: Boolean,
     onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val timeFormatter = remember(context) { android.text.format.DateFormat.getTimeFormat(context) }
     val shape = RoundedCornerShape(8.dp)
     Box(
-        modifier = Modifier
+        modifier = modifier
             .aspectRatio(1f)
             .clip(shape)
             .background(Color(0xFF20242C))
