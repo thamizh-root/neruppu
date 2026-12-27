@@ -181,6 +181,8 @@ class MonitoringService : LifecycleService() {
 
     private var isRecordingAudio = AtomicBoolean(false)
     private val microphoneEventGuardMs = 3_000L
+    private val recordingEventIdsLock = Any()
+    private val recordingEventIds = mutableListOf<Long>()
     private var lastNoiseTime = 0L
     private var lastEventTime = ConcurrentHashMap<SensorType, Long>()
     private var microphoneJob: Job? = null
@@ -414,6 +416,8 @@ class MonitoringService : LifecycleService() {
 // Start sensor data flows only if we are monitoring
         // UI preview only needs the camera (handled above)
         if (_isMonitoring.value) {
+            uiSensorsJob?.cancel()
+            uiSensorsJob = null
             sensorsJob = serviceScope.launch {
                 Log.v("MonitoringService", "Launching sensor flows...")
                 
@@ -502,12 +506,15 @@ class MonitoringService : LifecycleService() {
                     // CRITICAL: Check threshold BEFORE compareAndSet to avoid blocking
                     if (_isMonitoring.value && spike > threshold && isRecordingAudio.compareAndSet(false, true)) {
                         Log.i("MonitoringService", "AUDIO TRIGGER (SPIKE): $spike (Threshold: $threshold, Fast: $fastBaseline, Slow: $slowBaseline)")
+                        synchronized(recordingEventIdsLock) { recordingEventIds.clear() }
                         serviceScope.launch {
                             val eventId = handleEvent(SensorType.MICROPHONE, "Acoustic spike detected: ${spike.toInt()}")
                             if (eventId > 0 && shouldRecordAudioForEvent(SensorType.MICROPHONE)) {
+                                synchronized(recordingEventIdsLock) { recordingEventIds.add(eventId) }
                                 startAudioRecording(eventId)
                             } else {
                                 delay(microphoneEventGuardMs)
+                                synchronized(recordingEventIdsLock) { recordingEventIds.clear() }
                                 isRecordingAudio.set(false)
                             }
                         }
@@ -531,6 +538,8 @@ class MonitoringService : LifecycleService() {
                 Log.d("MonitoringService", "Stopping microphone monitoring to allow recording...")
                 microphoneJob?.cancel()
                 microphoneJob = null
+                uiSensorsJob?.cancel()
+                uiSensorsJob = null
                 // Wait a bit for the driver to close the AudioRecord
                 delay(400)
 
@@ -547,19 +556,25 @@ class MonitoringService : LifecycleService() {
             } finally {
                 // stopRecording MUST be called to finalize the file and release MediaRecorder
                 val uri = audioRecorder.stopRecording()
-                
+                val recordedEventIds = synchronized(recordingEventIdsLock) {
+                    if (recordingEventIds.isEmpty() && eventId > 0) {
+                        recordingEventIds.add(eventId)
+                    }
+                    recordingEventIds.toList().also { recordingEventIds.clear() }
+                }
+
                 // RESUME monitoring ASAP
                 isRecordingAudio.set(false)
                 Log.d("MonitoringService", "Resetting audio recording flag and restarting monitoring.")
                 startMicrophoneMonitoring()
-                
+
                 // Process the captured file and alerts OUTSIDE the monitoring pause
-                if (uri != null && audioFile != null && eventId != -1L) {
-                    Log.i("MonitoringService", "AUDIO CLIP CAPTURED: $uri. Attaching to event $eventId in background...")
+                if (uri != null && audioFile != null && recordedEventIds.isNotEmpty()) {
+                    Log.i("MonitoringService", "AUDIO CLIP CAPTURED: $uri. Attaching to events $recordedEventIds in background...")
                     serviceScope.launch {
                         // Clean up temp file first - the attach will copy it to captures dir
                         val tempFile = audioFile
-                        attachAudioToEventUseCase.execute(eventId, tempFile, System.currentTimeMillis())
+                        attachAudioToEventUseCase.executeForEvents(recordedEventIds, tempFile, System.currentTimeMillis())
                         // Delete temp file after attach (success or failure - it's copied to permanent storage)
                         try {
                             tempFile.delete()
@@ -568,7 +583,7 @@ class MonitoringService : LifecycleService() {
                             Log.w("MonitoringService", "Failed to delete temp audio file", e)
                         }
                         if (alertTargetRepository.activeTarget != AlertTarget.NONE) {
-                            mediaUploadRepository.enqueueUpload(eventId)
+                            recordedEventIds.forEach { mediaUploadRepository.enqueueUpload(it) }
                         }
                     }
                 }
@@ -652,9 +667,16 @@ class MonitoringService : LifecycleService() {
 
         if (id > 0 && type != SensorType.MICROPHONE && shouldRecordAudioForEvent(type)) {
             if (isRecordingAudio.compareAndSet(false, true)) {
+                synchronized(recordingEventIdsLock) {
+                    recordingEventIds.clear()
+                    recordingEventIds.add(id)
+                }
                 startAudioRecording(id)
             } else {
-                Log.d("MonitoringService", "Audio recording already active; skipping clip for $type")
+                synchronized(recordingEventIdsLock) {
+                    if (recordingEventIds.none { it == id }) recordingEventIds.add(id)
+                }
+                Log.d("MonitoringService", "Audio recording active; adding $type event $id to the current clip")
             }
         }
 
