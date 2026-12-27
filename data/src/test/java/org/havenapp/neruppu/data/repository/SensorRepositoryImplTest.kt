@@ -64,11 +64,14 @@ class SensorRepositoryImplTest {
     )
 
     @Test
-    fun `TC-REPO-01 getEvidence flattens photo and video evidence with filters`() = runBlocking {
+    fun `TC-REPO-01 getEvidence flattens existing photo and video evidence with filters`() = runBlocking {
+        val photo1 = tempFolder.newFile("photo1.jpg")
+        val photo2 = tempFolder.newFile("photo2.jpg")
+        val video2 = tempFolder.newFile("video2.mp4")
         every { eventDao.observeEvidenceEvents() } returns flowOf(
             listOf(
-                entity(2L, mediaUri = "/tmp/photo2.jpg", videoUri = "/tmp/video2.mp4"),
-                entity(1L, mediaUri = "/tmp/photo1.jpg")
+                entity(2L, mediaUri = photo2.absolutePath, videoUri = video2.absolutePath),
+                entity(1L, mediaUri = photo1.absolutePath)
             )
         )
 
@@ -83,7 +86,22 @@ class SensorRepositoryImplTest {
 
         val videos = repository.getEvidence("Videos").first()
         assertEquals(1, videos.size)
-        assertEquals("/tmp/video2.mp4", videos.single().uri)
+        assertEquals(video2.absolutePath, videos.single().uri)
+    }
+
+    @Test
+    fun `getEvidence hides media whose file was deleted`() = runBlocking {
+        val existing = tempFolder.newFile("still-there.mp4")
+        val deleted = File(tempFolder.root, "gone.jpg").absolutePath
+        every { eventDao.observeEvidenceEvents() } returns flowOf(
+            listOf(entity(3L, mediaUri = deleted, videoUri = existing.absolutePath))
+        )
+
+        val all = repository.getEvidence("All").first()
+
+        assertEquals(1, all.size)
+        assertEquals(EvidenceKind.VIDEO, all.single().kind)
+        assertEquals(existing.absolutePath, all.single().uri)
     }
 
     @Test
@@ -123,7 +141,7 @@ class SensorRepositoryImplTest {
     }
 
     @Test
-    fun `TC-REPO-04 deleteEvidenceItems deletes only selected media type`() = runBlocking {
+    fun `TC-REPO-04 deleteEvidenceItems deletes file but keeps URI on event`() = runBlocking {
         val image = tempFolder.newFile("photo.jpg")
         val video = tempFolder.newFile("video.mp4")
         val existing = entity(7L, mediaUri = image.absolutePath, videoUri = video.absolutePath)
@@ -135,7 +153,7 @@ class SensorRepositoryImplTest {
 
         assertFalse(image.exists())
         assertTrue(video.exists())
-        assertEquals(null, updated.captured.mediaUri)
+        assertEquals(image.absolutePath, updated.captured.mediaUri)
         assertEquals(video.absolutePath, updated.captured.videoUri)
     }
 }

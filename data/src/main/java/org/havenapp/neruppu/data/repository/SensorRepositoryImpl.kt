@@ -59,7 +59,7 @@ class SensorRepositoryImpl(
         eventDao.observeEvidenceEvents().map { entities ->
             entities.flatMap { entity ->
                 buildList {
-                    entity.mediaUri?.let { uri ->
+                    entity.mediaUri?.takeIf(::mediaFileExists)?.let { uri ->
                         add(
                             EvidenceItem(
                                 eventId = entity.id,
@@ -71,7 +71,7 @@ class SensorRepositoryImpl(
                             )
                         )
                     }
-                    entity.videoUri?.let { uri ->
+                    entity.videoUri?.takeIf(::mediaFileExists)?.let { uri ->
                         add(
                             EvidenceItem(
                                 eventId = entity.id,
@@ -155,17 +155,24 @@ class SensorRepositoryImpl(
     override suspend fun deleteEvidenceItems(items: List<Pair<Long, EvidenceKind>>) = withContext(Dispatchers.IO) {
         items.groupBy({ it.first }, { it.second }).forEach { (eventId, kinds) ->
             val entity = eventDao.getEventById(eventId) ?: return@forEach
-            var mediaUri = entity.mediaUri
-            var videoUri = entity.videoUri
+            var changed = false
             if (EvidenceKind.PHOTO in kinds) {
-                mediaUri?.let { deleteMedia(it) }
-                mediaUri = null
+                entity.mediaUri?.let {
+                    deleteMedia(it)
+                    changed = true
+                }
             }
             if (EvidenceKind.VIDEO in kinds) {
-                videoUri?.let { deleteMedia(it) }
-                videoUri = null
+                entity.videoUri?.let {
+                    deleteMedia(it)
+                    changed = true
+                }
             }
-            eventDao.updateEvent(entity.copy(mediaUri = mediaUri, videoUri = videoUri))
+            if (changed) {
+                // Keep the URI on the event so the logs can show that media was deleted,
+                // and re-emit so the evidence gallery drops the removed file.
+                eventDao.updateEvent(entity)
+            }
         }
     }
 
@@ -194,6 +201,19 @@ class SensorRepositoryImpl(
         }
         eventDao.clearEvents()
     }
+
+    private fun mediaFileExists(uriString: String): Boolean = runCatching {
+        if (uriString.startsWith("/")) {
+            File(uriString).exists()
+        } else {
+            val uri = Uri.parse(uriString)
+            when (uri.scheme) {
+                null, "file" -> File(uri.path ?: return@runCatching false).exists()
+                "content" -> context.contentResolver.openInputStream(uri)?.use { true } ?: false
+                else -> File(uriString).exists()
+            }
+        }
+    }.getOrDefault(false)
 
     private fun deleteMedia(uriString: String) {
         try {
