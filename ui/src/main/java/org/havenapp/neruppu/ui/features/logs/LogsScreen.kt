@@ -389,6 +389,8 @@ fun LogsScreen(
     }
 }
 
+private fun EvidenceItem.selectionKey(): String = "$eventId:${kind.name}:$uri"
+
 @Composable
 private fun EvidenceSection(
     evidence: List<EvidenceItem>,
@@ -401,9 +403,9 @@ private fun EvidenceSection(
     onDeleteItems: (List<EvidenceItem>) -> Unit = {}
 ) {
     var selectedIndex by remember { mutableStateOf<Int?>(null) }
-    var selectedUris by remember { mutableStateOf(setOf<String>()) }
+    var selectedKeys by remember { mutableStateOf(setOf<String>()) }
     var pendingDelete by remember { mutableStateOf<List<EvidenceItem>?>(null) }
-    val selectedItems = evidence.filter { it.uri in selectedUris }
+    val selectedItems = evidence.filter { it.selectionKey() in selectedKeys }
 
     Column(modifier = Modifier.fillMaxSize()) {
         if (selectedItems.isNotEmpty()) {
@@ -416,7 +418,7 @@ private fun EvidenceSection(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = { selectedUris = emptySet() }) {
+                    IconButton(onClick = { selectedKeys = emptySet() }) {
                         Icon(Icons.Default.Close, contentDescription = "Clear selection", tint = TextPrimary)
                     }
                     Text(
@@ -425,7 +427,7 @@ private fun EvidenceSection(
                         color = TextPrimary,
                         fontWeight = FontWeight.SemiBold
                     )
-                    TextButton(onClick = { selectedUris = evidence.map { it.uri }.toSet() }) {
+                    TextButton(onClick = { selectedKeys = evidence.map { it.selectionKey() }.toSet() }) {
                         Text("All", color = NeruppuOrange)
                     }
                 }
@@ -438,14 +440,14 @@ private fun EvidenceSection(
                     OutlinedButton(
                         onClick = {
                             onExportItems(selectedItems)
-                            selectedUris = emptySet()
+                            selectedKeys = emptySet()
                         },
                         modifier = Modifier.weight(1f)
                     ) { Text("Save") }
                     OutlinedButton(
                         onClick = {
                             onShareItems(selectedItems)
-                            selectedUris = emptySet()
+                            selectedKeys = emptySet()
                         },
                         modifier = Modifier.weight(1f)
                     ) { Text("Share") }
@@ -506,24 +508,25 @@ private fun EvidenceSection(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                itemsIndexed(evidence, key = { _, item -> item.uri }) { index, item ->
-                    val selected = item.uri in selectedUris
+                itemsIndexed(evidence, key = { _, item -> item.selectionKey() }) { index, item ->
+                    val key = item.selectionKey()
+                    val selected = key in selectedKeys
                     val selectionMode = selectedItems.isNotEmpty()
                     EvidenceTile(
                         item = item,
                         selected = selected,
                         onClick = {
                             if (selectionMode) {
-                                selectedUris = if (selected) selectedUris - item.uri else selectedUris + item.uri
+                                selectedKeys = if (selected) selectedKeys - key else selectedKeys + key
                             } else {
                                 selectedIndex = index
                             }
                         },
                         onLongClick = {
-                            selectedUris = if (selectionMode) {
-                                if (selected) selectedUris - item.uri else selectedUris + item.uri
+                            selectedKeys = if (selectionMode) {
+                                if (selected) selectedKeys - key else selectedKeys + key
                             } else {
-                                setOf(item.uri)
+                                setOf(key)
                             }
                         }
                     )
@@ -558,7 +561,7 @@ private fun EvidenceSection(
                 Button(
                     onClick = {
                         onDeleteItems(itemsToDelete)
-                        selectedUris = emptySet()
+                        selectedKeys = emptySet()
                         pendingDelete = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = NeruppuRed)
