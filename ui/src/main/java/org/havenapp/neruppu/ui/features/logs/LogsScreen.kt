@@ -23,6 +23,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
+import android.media.MediaFormat
+import android.media.MediaExtractor
+import android.media.MediaCodec
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
@@ -125,6 +128,7 @@ import org.havenapp.neruppu.domain.model.UploadStatus
 import org.havenapp.neruppu.ui.R
 import org.havenapp.neruppu.ui.components.ScreenHeader
 import java.io.File
+import java.nio.ByteOrder
 import java.util.Locale
 import java.time.Instant
 import java.time.LocalDate
@@ -557,19 +561,32 @@ private fun EvidenceSection(
                 }
             }
         } else {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 4.dp)
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
             ) {
-                EventTag("All (${allEvidence.size})", active = selectedFilter == "All", onClick = { onFilterChange("All") })
-                EventTag("Photos ($photoCount)", active = selectedFilter == "Photos", onClick = { onFilterChange("Photos") })
-                EventTag("Videos ($videoCount)", active = selectedFilter == "Videos", onClick = { onFilterChange("Videos") })
-                EventTag("Audio ($audioCount)", active = selectedFilter == "Audio", onClick = { onFilterChange("Audio") })
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    EventTag("All", active = selectedFilter == "All", onClick = { onFilterChange("All") })
+                    EventTag("Photos", active = selectedFilter == "Photos", onClick = { onFilterChange("Photos") })
+                    EventTag("Videos", active = selectedFilter == "Videos", onClick = { onFilterChange("Videos") })
+                    EventTag("Audio", active = selectedFilter == "Audio", onClick = { onFilterChange("Audio") })
+                }
+                Text(
+                    text = buildString {
+                        append(if (allEvidence.size == 1) "1 item" else "${allEvidence.size} items")
+                        append(" · $photoCount photo" + if (photoCount == 1) "" else "s")
+                        append(" · $videoCount video" + if (videoCount == 1) "" else "s")
+                        append(" · $audioCount audio")
+                    },
+                    color = TextSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
             }
         }
 
@@ -766,12 +783,23 @@ private fun EvidenceTile(
                 )
             }
         } else {
-            Icon(
-                imageVector = Icons.Default.Mic,
-                contentDescription = "Audio recording",
-                tint = NeruppuBlue,
-                modifier = Modifier.size(36.dp).align(Alignment.Center)
-            )
+            val waveform = rememberAudioWaveform(item.uri)
+            if (waveform.isNotEmpty()) {
+                AudioWaveformBars(
+                    waveform = waveform,
+                    color = NeruppuBlue,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 10.dp, vertical = 26.dp)
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Default.Mic,
+                    contentDescription = "Audio recording",
+                    tint = NeruppuBlue,
+                    modifier = Modifier.size(36.dp).align(Alignment.Center)
+                )
+            }
             Box(
                 modifier = Modifier
                     .size(26.dp)
@@ -829,6 +857,123 @@ private fun EvidenceTile(
                     .padding(horizontal = 4.dp, vertical = 1.dp)
             )
         }
+    }
+}
+
+@Composable
+private fun rememberAudioWaveform(path: String, bars: Int = 28): List<Float> {
+    var waveform by remember(path) { mutableStateOf(emptyList<Float>()) }
+    LaunchedEffect(path) {
+        waveform = withContext(Dispatchers.IO) { extractAudioWaveform(path, bars) }
+    }
+    return waveform
+}
+
+@Composable
+private fun AudioWaveformBars(
+    waveform: List<Float>,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        if (waveform.isEmpty()) return@Canvas
+        val normalizedMax = waveform.maxOrNull()?.takeIf { it > 0f } ?: 1f
+        val slot = size.width / waveform.size
+        val barWidth = slot * 0.55f
+        waveform.forEachIndexed { index, sample ->
+            val amplitude = (sample / normalizedMax).coerceIn(0.12f, 1f)
+            val barHeight = size.height * amplitude
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(index * slot + (slot - barWidth) / 2f, (size.height - barHeight) / 2f),
+                size = Size(barWidth, barHeight),
+                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+            )
+        }
+    }
+}
+
+private fun extractAudioWaveform(path: String, bars: Int): List<Float> {
+    val extractor = MediaExtractor()
+    var decoder: MediaCodec? = null
+    return try {
+        extractor.setDataSource(path)
+        var trackIndex = -1
+        var format: MediaFormat? = null
+        for (i in 0 until extractor.trackCount) {
+            val candidate = extractor.getTrackFormat(i)
+            val mime = candidate.getString(MediaFormat.KEY_MIME) ?: continue
+            if (mime.startsWith("audio/")) {
+                trackIndex = i
+                format = candidate
+                break
+            }
+        }
+        if (trackIndex < 0 || format == null) return emptyList()
+        extractor.selectTrack(trackIndex)
+        val mime = format.getString(MediaFormat.KEY_MIME) ?: return emptyList()
+        val codec = MediaCodec.createDecoderByType(mime)
+        decoder = codec
+        codec.configure(format, null, null, 0)
+        codec.start()
+        val amplitudes = mutableListOf<Float>()
+        val info = MediaCodec.BufferInfo()
+        var inputDone = false
+        var outputDone = false
+        var iterations = 0
+        while (!outputDone && iterations++ < 2000) {
+            if (!inputDone) {
+                val inIndex = codec.dequeueInputBuffer(10_000)
+                if (inIndex >= 0) {
+                    val inputBuffer = codec.getInputBuffer(inIndex)
+                    if (inputBuffer != null) {
+                        val sampleSize = extractor.readSampleData(inputBuffer, 0)
+                        if (sampleSize < 0) {
+                            codec.queueInputBuffer(inIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            inputDone = true
+                        } else {
+                            codec.queueInputBuffer(inIndex, 0, sampleSize, extractor.sampleTime, 0)
+                            extractor.advance()
+                        }
+                    }
+                }
+            }
+            val outIndex = codec.dequeueOutputBuffer(info, 10_000)
+            if (outIndex >= 0) {
+                val outputBuffer = codec.getOutputBuffer(outIndex)
+                if (outputBuffer != null && info.size > 0) {
+                    val shorts = outputBuffer.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                    var sum = 0.0
+                    val count = shorts.remaining()
+                    while (shorts.hasRemaining()) {
+                        val sample = shorts.get().toDouble()
+                        sum += sample * sample
+                    }
+                    if (count > 0) {
+                        amplitudes.add((kotlin.math.sqrt(sum / count) / 32768.0).toFloat().coerceIn(0f, 1f))
+                    }
+                }
+                codec.releaseOutputBuffer(outIndex, false)
+                if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
+            } else if (outIndex == MediaCodec.INFO_TRY_AGAIN_LATER && inputDone) {
+                break
+            }
+        }
+        if (amplitudes.isEmpty()) {
+            emptyList()
+        } else {
+            (0 until bars).map { index ->
+                val start = (index * amplitudes.size / bars).coerceAtMost(amplitudes.lastIndex)
+                val end = (((index + 1) * amplitudes.size) / bars).coerceIn(start + 1, amplitudes.size)
+                amplitudes.subList(start, end).maxOrNull() ?: 0f
+            }
+        }
+    } catch (_: Exception) {
+        emptyList()
+    } finally {
+        runCatching { decoder?.stop() }
+        runCatching { decoder?.release() }
+        runCatching { extractor.release() }
     }
 }
 
@@ -950,6 +1095,17 @@ private fun EvidenceViewer(
                                     modifier = Modifier.size(72.dp)
                                 )
                                 Spacer(modifier = Modifier.height(20.dp))
+                                val waveform = rememberAudioWaveform(item.uri)
+                                if (waveform.isNotEmpty()) {
+                                    AudioWaveformBars(
+                                        waveform = waveform,
+                                        color = NeruppuBlue,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(84.dp)
+                                    )
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                }
                                 AudioPlayer(uriString = item.uri)
                             }
                         }
