@@ -84,7 +84,7 @@ class MediaUploadRepositoryTest {
     }
 
     @Test
-    fun `TC-MUP-02 Telegram success updates status and deletes file`() = runBlocking {
+    fun `TC-MUP-02 Telegram success updates status and keeps file`() = runBlocking {
         val event = Event(
             id = 1L,
             sensorType = SensorType.CAMERA_MOTION,

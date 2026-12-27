@@ -123,6 +123,7 @@ import org.havenapp.neruppu.core.ui.theme.*
 import org.havenapp.neruppu.domain.model.Event
 import org.havenapp.neruppu.domain.model.EvidenceItem
 import org.havenapp.neruppu.domain.model.EvidenceKind
+import org.havenapp.neruppu.domain.model.MediaDeletionReason
 import org.havenapp.neruppu.domain.model.SensorType
 import org.havenapp.neruppu.domain.model.UploadStatus
 import org.havenapp.neruppu.ui.R
@@ -1393,13 +1394,13 @@ fun EventItem(
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    if (event.mediaUri != null) {
+                    if (event.mediaUri != null || event.photoDeletedReason != MediaDeletionReason.NONE) {
                         IconIndicator(Icons.Default.Image, if (mediaExists) NeruppuOrange else TextSecondary)
                     }
-                    if (event.videoUri != null) {
+                    if (event.videoUri != null || event.videoDeletedReason != MediaDeletionReason.NONE) {
                         IconIndicator(Icons.Default.Videocam, if (videoExists) NeruppuBlue else TextSecondary)
                     }
-                    if (event.audioUri != null) {
+                    if (event.audioUri != null || event.audioDeletedReason != MediaDeletionReason.NONE) {
                         IconIndicator(Icons.Default.AudioFile, if (audioExists) NeruppuBlue else TextSecondary)
                     }
                     Spacer(modifier = Modifier.width(4.dp))
@@ -1449,16 +1450,16 @@ fun EventItem(
                     ) { Text("Share") }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-            } else if (event.mediaUri != null && !mediaExists) {
-                DeletedMediaPlaceholder("Photo was deleted")
+            } else if ((event.mediaUri != null || event.photoDeletedReason != MediaDeletionReason.NONE) && !mediaExists) {
+                DeletedMediaPlaceholder(deletedMediaMessage("Photo", event.photoDeletedReason))
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
             if (audioExists && event.audioUri != null) {
                 AudioPlayer(uriString = event.audioUri!!)
                 Spacer(modifier = Modifier.height(12.dp))
-            } else if (event.audioUri != null && !audioExists) {
-                DeletedMediaPlaceholder("Audio was deleted")
+            } else if ((event.audioUri != null || event.audioDeletedReason != MediaDeletionReason.NONE) && !audioExists) {
+                DeletedMediaPlaceholder(deletedMediaMessage("Audio", event.audioDeletedReason))
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
@@ -1531,8 +1532,8 @@ fun EventItem(
                     ) { Text("Share") }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-            } else if (event.videoUri != null && !videoExists) {
-                DeletedMediaPlaceholder("Video was deleted")
+            } else if ((event.videoUri != null || event.videoDeletedReason != MediaDeletionReason.NONE) && !videoExists) {
+                DeletedMediaPlaceholder(deletedMediaMessage("Video", event.videoDeletedReason))
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
@@ -1550,22 +1551,26 @@ fun EventItem(
             Text(detailMeta, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
 
             Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (event.mediaUri != null || event.videoUri != null || event.audioUri != null) {
+                if (event.mediaUri != null || event.videoUri != null || event.audioUri != null ||
+                    event.photoDeletedReason != MediaDeletionReason.NONE ||
+                    event.videoDeletedReason != MediaDeletionReason.NONE ||
+                    event.audioDeletedReason != MediaDeletionReason.NONE
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (event.mediaUri != null) {
+                        if (event.mediaUri != null || event.photoDeletedReason != MediaDeletionReason.NONE) {
                             Icon(Icons.Default.Image, null, modifier = Modifier.size(14.dp), tint = if (mediaExists) NeruppuOrange else TextSecondary)
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(if (mediaExists) "Photo" else "Photo deleted", color = if (mediaExists) TextSecondary else NeruppuRed, style = MaterialTheme.typography.bodySmall)
+                            Text(if (mediaExists) "Photo" else deletedMediaShort("Photo", event.photoDeletedReason), color = if (mediaExists) TextSecondary else NeruppuRed, style = MaterialTheme.typography.bodySmall)
                         }
-                        if (event.videoUri != null) {
+                        if (event.videoUri != null || event.videoDeletedReason != MediaDeletionReason.NONE) {
                             Icon(Icons.Default.Videocam, null, modifier = Modifier.size(14.dp), tint = if (videoExists) NeruppuBlue else TextSecondary)
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(if (videoExists) "Video" else "Video deleted", color = if (videoExists) TextSecondary else NeruppuRed, style = MaterialTheme.typography.bodySmall)
+                            Text(if (videoExists) "Video" else deletedMediaShort("Video", event.videoDeletedReason), color = if (videoExists) TextSecondary else NeruppuRed, style = MaterialTheme.typography.bodySmall)
                         }
-                        if (event.audioUri != null) {
+                        if (event.audioUri != null || event.audioDeletedReason != MediaDeletionReason.NONE) {
                             Icon(Icons.Default.AudioFile, null, modifier = Modifier.size(14.dp), tint = if (audioExists) NeruppuBlue else TextSecondary)
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(if (audioExists) "Audio" else "Audio deleted", color = if (audioExists) TextSecondary else NeruppuRed, style = MaterialTheme.typography.bodySmall)
+                            Text(if (audioExists) "Audio" else deletedMediaShort("Audio", event.audioDeletedReason), color = if (audioExists) TextSecondary else NeruppuRed, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
@@ -1907,6 +1912,18 @@ fun DeleteConfirmationDialogPreview() {
     NeruppuTheme {
         DeleteConfirmationDialog(onConfirm = {}, onDismiss = {})
     }
+}
+
+private fun deletedMediaMessage(type: String, reason: MediaDeletionReason): String = when (reason) {
+    MediaDeletionReason.MANUAL -> "$type was deleted manually"
+    MediaDeletionReason.AUTOMATIC -> "$type was deleted automatically"
+    else -> "$type was deleted"
+}
+
+private fun deletedMediaShort(type: String, reason: MediaDeletionReason): String = when (reason) {
+    MediaDeletionReason.MANUAL -> "$type deleted manually"
+    MediaDeletionReason.AUTOMATIC -> "$type deleted automatically"
+    else -> "$type deleted"
 }
 
 @Composable

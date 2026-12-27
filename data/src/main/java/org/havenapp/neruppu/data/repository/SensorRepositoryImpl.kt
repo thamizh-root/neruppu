@@ -33,6 +33,7 @@ import org.havenapp.neruppu.data.local.dao.EventDao
 import org.havenapp.neruppu.data.local.entity.toDomain
 import org.havenapp.neruppu.data.local.entity.toEntity
 import org.havenapp.neruppu.domain.model.Event
+import org.havenapp.neruppu.domain.model.MediaDeletionReason
 import org.havenapp.neruppu.domain.model.EvidenceItem
 import org.havenapp.neruppu.domain.model.EvidenceKind
 import org.havenapp.neruppu.domain.model.UploadStatus
@@ -169,28 +170,32 @@ class SensorRepositoryImpl(
         items.groupBy({ it.first }, { it.second }).forEach { (eventId, kinds) ->
             val entity = eventDao.getEventById(eventId) ?: return@forEach
             var changed = false
+            var updated = entity
             if (EvidenceKind.PHOTO in kinds) {
                 entity.mediaUri?.let {
                     deleteMedia(it)
+                    updated = updated.copy(photoDeletedReason = 1)
                     changed = true
                 }
             }
             if (EvidenceKind.VIDEO in kinds) {
                 entity.videoUri?.let {
                     deleteMedia(it)
+                    updated = updated.copy(videoDeletedReason = 1)
                     changed = true
                 }
             }
             if (EvidenceKind.AUDIO in kinds) {
                 entity.audioUri?.let {
                     deleteMedia(it)
+                    updated = updated.copy(audioDeletedReason = 1)
                     changed = true
                 }
             }
             if (changed) {
                 // Keep the URI on the event so the logs can show that media was deleted,
                 // and re-emit so the evidence gallery drops the removed file.
-                eventDao.updateEvent(entity)
+                eventDao.updateEvent(updated)
             }
         }
     }

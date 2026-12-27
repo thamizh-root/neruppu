@@ -66,7 +66,33 @@ object AppModule {
 
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE events ADD COLUMN videoUri TEXT")
+                db.execSQL("ALTER TABLE events ADD COLUMN photoDeletedReason INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE events ADD COLUMN videoDeletedReason INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE events ADD COLUMN audioDeletedReason INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val columns = mutableSetOf<String>()
+                db.query("PRAGMA table_info(events)").use { cursor ->
+                    val nameIndex = cursor.getColumnIndex("name")
+                    while (cursor.moveToNext()) {
+                        if (nameIndex >= 0) columns.add(cursor.getString(nameIndex))
+                    }
+                }
+                if ("videoUri" !in columns) {
+                    db.execSQL("ALTER TABLE events ADD COLUMN videoUri TEXT")
+                }
+                if ("photoDeletedReason" !in columns) {
+                    db.execSQL("ALTER TABLE events ADD COLUMN photoDeletedReason INTEGER NOT NULL DEFAULT 0")
+                }
+                if ("videoDeletedReason" !in columns) {
+                    db.execSQL("ALTER TABLE events ADD COLUMN videoDeletedReason INTEGER NOT NULL DEFAULT 0")
+                }
+                if ("audioDeletedReason" !in columns) {
+                    db.execSQL("ALTER TABLE events ADD COLUMN audioDeletedReason INTEGER NOT NULL DEFAULT 0")
+                }
             }
         }
 
@@ -75,7 +101,7 @@ object AppModule {
             NeruppuDatabase::class.java,
             "neruppu_db"
         )
-        .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
+        .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
         .build()
     }
 
