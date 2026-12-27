@@ -38,6 +38,7 @@ object AudioCapturePolicy {
             type == org.havenapp.neruppu.domain.model.SensorType.ACCELEROMETER ||
             type == org.havenapp.neruppu.domain.model.SensorType.LIGHT ||
             type == org.havenapp.neruppu.domain.model.SensorType.POWER ||
+            type == org.havenapp.neruppu.domain.model.SensorType.WIFI ||
             type == org.havenapp.neruppu.domain.model.SensorType.BAROMETER
     }
 }

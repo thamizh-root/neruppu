@@ -61,6 +61,7 @@ class AudioSettingsTest {
         assertTrue(AudioCapturePolicy.shouldRecord(SensorType.ACCELEROMETER, true, AudioCaptureScope.ALL_EVENTS))
         assertTrue(AudioCapturePolicy.shouldRecord(SensorType.LIGHT, true, AudioCaptureScope.ALL_EVENTS))
         assertTrue(AudioCapturePolicy.shouldRecord(SensorType.POWER, true, AudioCaptureScope.ALL_EVENTS))
+        assertTrue(AudioCapturePolicy.shouldRecord(SensorType.WIFI, true, AudioCaptureScope.ALL_EVENTS))
     }
 
     @Test
