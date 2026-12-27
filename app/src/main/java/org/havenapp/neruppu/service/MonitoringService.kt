@@ -147,9 +147,12 @@ class MonitoringService : LifecycleService() {
                     updatePrefValues()
                     if (key == "audio_threshold") startMicrophoneMonitoring()
                 }
-                "save_videos", "save_videos_scope", "video_duration_seconds", "local_notifications", "push_alerts", "media_storage_limit_mb" -> {
+                "save_videos", "save_videos_scope", "video_duration_seconds", "local_notifications", "push_alerts", "media_storage_limit_mb", "auto_delete_enabled" -> {
                     Log.d("MonitoringService", "Prefs changed ($key), updating values...")
                     updatePrefValues()
+                    if ((key == "media_storage_limit_mb" || key == "auto_delete_enabled") && autoDeleteEnabledPref) {
+                        enforceStorageLimit()
+                    }
                 }
             }
         }
@@ -164,6 +167,7 @@ class MonitoringService : LifecycleService() {
     private var useFrontCameraPref = false
     private var audioThresholdPref = 200f
     private var mediaStorageLimitMbPref = MediaStorageLimit.DEFAULT_MB
+    private var autoDeleteEnabledPref = MediaStorageLimit.DEFAULT_AUTO_DELETE
 
     private fun updatePrefValues() {
         val prefs = getSharedPreferences("neruppu_prefs", MODE_PRIVATE)
@@ -184,6 +188,10 @@ class MonitoringService : LifecycleService() {
         audioThresholdPref = prefs.getFloat("audio_threshold", 200f)
         mediaStorageLimitMbPref = MediaStorageLimit.sanitize(
             prefs.getInt("media_storage_limit_mb", MediaStorageLimit.DEFAULT_MB)
+        )
+        autoDeleteEnabledPref = prefs.getBoolean(
+            MediaStorageLimit.PREF_AUTO_DELETE,
+            MediaStorageLimit.DEFAULT_AUTO_DELETE
         )
     }
 
@@ -234,9 +242,11 @@ class MonitoringService : LifecycleService() {
         serviceScope.launch {
             runCatching {
                 mediaStorageRepository.cleanupOrphanedMedia()
-                mediaStorageRepository.enforceStorageLimit(
-                    MediaStorageLimit.bytesFor(mediaStorageLimitMbPref)
-                )
+                if (autoDeleteEnabledPref) {
+                    mediaStorageRepository.enforceStorageLimit(
+                        MediaStorageLimit.bytesFor(mediaStorageLimitMbPref)
+                    )
+                }
             }.onFailure { error ->
                 Log.w("MonitoringService", "Storage cleanup failed", error)
             }
@@ -244,6 +254,7 @@ class MonitoringService : LifecycleService() {
     }
 
     private fun enforceStorageLimit() {
+        if (!autoDeleteEnabledPref) return
         serviceScope.launch {
             runCatching {
                 mediaStorageRepository.enforceStorageLimit(
