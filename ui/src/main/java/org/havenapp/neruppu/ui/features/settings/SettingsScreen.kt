@@ -278,7 +278,7 @@ fun SettingsScreen(
                         icon = Icons.Default.Mic,
                         label = "Save audio",
                         subLabel = when {
-                            !saveAudioEnabled -> "Audio recording off"
+                            !saveAudioEnabled -> "Save audio off"
                             audioCaptureScope == AudioCaptureScope.ALL_EVENTS ->
                                 "${AudioDuration.label(audioClipDurationSeconds)} clip · all events"
                             else -> "${AudioDuration.label(audioClipDurationSeconds)} clip · sound events only"
