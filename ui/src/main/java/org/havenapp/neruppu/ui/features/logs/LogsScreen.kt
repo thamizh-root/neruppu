@@ -480,6 +480,8 @@ private fun EvidenceScrollbar(
 ) {
     val minThumbPx = with(LocalDensity.current) { 40.dp.toPx() }
     var dragging by remember { mutableStateOf(false) }
+    val firstVisibleIndex = listState.firstVisibleItemIndex
+    val firstVisibleOffset = listState.firstVisibleItemScrollOffset
     val info = listState.layoutInfo
     val visible = info.visibleItemsInfo
     val metrics = if (info.totalItemsCount > 0 && visible.isNotEmpty()) {
@@ -489,8 +491,7 @@ private fun EvidenceScrollbar(
         if (contentHeight > viewportHeight && viewportHeight > 0f) {
             val thumbHeight = (viewportHeight / contentHeight * viewportHeight)
                 .coerceIn(minThumbPx, viewportHeight)
-            val first = visible.first()
-            val scrollOffset = first.index * averageItemHeight + first.offset
+            val scrollOffset = firstVisibleIndex * averageItemHeight + firstVisibleOffset
             val maxScroll = (contentHeight - viewportHeight).coerceAtLeast(1f)
             val thumbTop = (scrollOffset / maxScroll * (viewportHeight - thumbHeight))
                 .coerceIn(0f, (viewportHeight - thumbHeight).coerceAtLeast(0f))
