@@ -347,11 +347,22 @@ fun LogsScreen(
             ) {
                 items(pagingItems.itemCount) { index ->
                     pagingItems[index]?.let { event ->
-                        EventItem(
-                            event = event,
-                            onExportMedia = ::requestExport,
-                            onShareMedia = ::shareMedia
-                        )
+                        val zone = ZoneId.systemDefault()
+                        val eventDate = event.timestamp.atZone(zone).toLocalDate()
+                        val previousDate = if (index > 0) {
+                            pagingItems[index - 1]?.timestamp?.atZone(zone)?.toLocalDate()
+                        } else null
+                        Column {
+                            if (eventDate != previousDate) {
+                                EvidenceDateHeader(eventDate)
+                                Spacer(modifier = Modifier.height(6.dp))
+                            }
+                            EventItem(
+                                event = event,
+                                onExportMedia = ::requestExport,
+                                onShareMedia = ::shareMedia
+                            )
+                        }
                     }
                 }
 
