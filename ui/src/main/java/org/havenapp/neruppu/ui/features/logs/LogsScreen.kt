@@ -476,9 +476,11 @@ private fun EvidenceDateHeader(date: LocalDate) {
 @Composable
 private fun EvidenceScrollbar(
     listState: LazyListState,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    contentHeightPx: Float? = null,
+    averageItemHeightPx: Float? = null
 ) {
-    val minThumbPx = with(LocalDensity.current) { 40.dp.toPx() }
+    val minThumbPx = with(LocalDensity.current) { 24.dp.toPx() }
     var dragging by remember { mutableStateOf(false) }
     val firstVisibleIndex = listState.firstVisibleItemIndex
     val firstVisibleOffset = listState.firstVisibleItemScrollOffset
@@ -486,13 +488,14 @@ private fun EvidenceScrollbar(
     val visible = info.visibleItemsInfo
     val metrics = if (info.totalItemsCount > 0 && visible.isNotEmpty()) {
         val viewportHeight = info.viewportSize.height.toFloat()
-        val averageItemHeight = visible.sumOf { it.size.toDouble() }.toFloat() / visible.size
-        val contentHeight = averageItemHeight * info.totalItemsCount
-        if (contentHeight > viewportHeight && viewportHeight > 0f) {
-            val thumbHeight = (viewportHeight / contentHeight * viewportHeight)
+        val fallbackAverage = visible.sumOf { it.size.toDouble() }.toFloat() / visible.size
+        val averageItemHeight = averageItemHeightPx ?: fallbackAverage
+        val resolvedContentHeight = contentHeightPx ?: (averageItemHeight * info.totalItemsCount)
+        if (resolvedContentHeight > viewportHeight && viewportHeight > 0f) {
+            val thumbHeight = (viewportHeight / resolvedContentHeight * viewportHeight)
                 .coerceIn(minThumbPx, viewportHeight)
             val scrollOffset = firstVisibleIndex * averageItemHeight + firstVisibleOffset
-            val maxScroll = (contentHeight - viewportHeight).coerceAtLeast(1f)
+            val maxScroll = (resolvedContentHeight - viewportHeight).coerceAtLeast(1f)
             val thumbTop = (scrollOffset / maxScroll * (viewportHeight - thumbHeight))
                 .coerceIn(0f, (viewportHeight - thumbHeight).coerceAtLeast(0f))
             ScrollbarMetrics(thumbTop, thumbHeight, viewportHeight, maxScroll)
@@ -505,7 +508,7 @@ private fun EvidenceScrollbar(
     val current = metrics ?: return
     val thumbColor = TextSecondary.copy(alpha = if (dragging) 0.9f else 0.65f)
     Box(
-        modifier = modifier.pointerInput(listState) {
+        modifier = modifier.pointerInput(listState, contentHeightPx, averageItemHeightPx) {
             detectVerticalDragGestures(
                 onDragStart = { dragging = true },
                 onDragEnd = { dragging = false },
@@ -518,15 +521,16 @@ private fun EvidenceScrollbar(
                         return@detectVerticalDragGestures
                     }
                     val viewportHeight = layout.viewportSize.height.toFloat()
-                    val avgHeight = vis.sumOf { it.size.toDouble() }.toFloat() / vis.size
-                    val contentHeight = avgHeight * layout.totalItemsCount
-                    if (viewportHeight <= 0f || contentHeight <= viewportHeight) {
+                    val fallbackAverage = vis.sumOf { it.size.toDouble() }.toFloat() / vis.size
+                    val averageItemHeight = averageItemHeightPx ?: fallbackAverage
+                    val resolvedContentHeight = contentHeightPx ?: (averageItemHeight * layout.totalItemsCount)
+                    if (viewportHeight <= 0f || resolvedContentHeight <= viewportHeight) {
                         return@detectVerticalDragGestures
                     }
-                    val thumbHeight = (viewportHeight / contentHeight * viewportHeight)
+                    val thumbHeight = (viewportHeight / resolvedContentHeight * viewportHeight)
                         .coerceIn(minThumbPx, viewportHeight)
                     val thumbRange = (viewportHeight - thumbHeight).coerceAtLeast(1f)
-                    val maxScroll = (contentHeight - viewportHeight).coerceAtLeast(1f)
+                    val maxScroll = (resolvedContentHeight - viewportHeight).coerceAtLeast(1f)
                     listState.dispatchRawDelta(dragAmount / thumbRange * maxScroll)
                 }
             )
@@ -683,7 +687,20 @@ private fun EvidenceSection(
                     .map { (date, items) -> EvidenceDay(date, items) }
             }
             val listState = rememberLazyListState()
-            Box(modifier = Modifier.fillMaxSize()) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val density = LocalDensity.current
+                val totalRows = days.sumOf { (it.items.size + 2) / 3 }
+                val totalHeaders = days.size
+                val totalItems = totalRows + totalHeaders
+                val rowHeightPx = with(density) { ((maxWidth - 36.dp) / 3).toPx().coerceAtLeast(1f) }
+                val headerHeightPx = with(density) { 34.dp.toPx() }
+                val spacingPx = with(density) { 6.dp.toPx() }
+                val paddingPx = with(density) { 16.dp.toPx() }
+                val evidenceContentHeightPx = if (totalItems > 0) {
+                    totalRows * rowHeightPx + totalHeaders * headerHeightPx +
+                        (totalItems - 1).coerceAtLeast(0) * spacingPx + paddingPx
+                } else null
+                val evidenceAverageItemHeightPx = evidenceContentHeightPx?.let { it / totalItems }
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -735,6 +752,8 @@ private fun EvidenceSection(
                 }
                 EvidenceScrollbar(
                     listState = listState,
+                    contentHeightPx = evidenceContentHeightPx,
+                    averageItemHeightPx = evidenceAverageItemHeightPx,
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .fillMaxHeight()
