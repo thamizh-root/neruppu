@@ -59,6 +59,11 @@ class LogsViewModel @Inject constructor(
         sensorRepository.getEvents(filter)
     }.cachedIn(viewModelScope)
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val eventCount: Flow<Int> = _filter.flatMapLatest { filter ->
+        sensorRepository.observeEventCount(filter)
+    }
+
     val allEvidence: Flow<List<EvidenceItem>> = sensorRepository.getEvidence("All")
 
     @OptIn(ExperimentalCoroutinesApi::class)

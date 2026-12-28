@@ -38,6 +38,17 @@ interface EventDao {
     """)
     fun getEventsPaging(filter: String): PagingSource<Int, EventEntity>
 
+    @Query("""
+        SELECT COUNT(*) FROM events WHERE (
+            :filter = 'All'
+            OR (:filter = 'Motion' AND sensorType IN ('CAMERA_MOTION', 'ACCELEROMETER'))
+            OR (:filter = 'Sound'  AND sensorType = 'MICROPHONE')
+            OR (:filter = 'Light'  AND sensorType = 'LIGHT')
+            OR sensorType = :filter
+        )
+    """)
+    fun observeEventCount(filter: String): Flow<Int>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertEvent(event: EventEntity): Long
 

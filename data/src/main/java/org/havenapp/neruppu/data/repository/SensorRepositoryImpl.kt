@@ -56,6 +56,9 @@ class SensorRepositoryImpl(
         }
     }
 
+    override fun observeEventCount(filter: String): Flow<Int> =
+        eventDao.observeEventCount(filter)
+
     override fun getEvidence(filter: String): Flow<List<EvidenceItem>> =
         eventDao.observeEvidenceEvents().map { entities ->
             entities.flatMap { entity ->

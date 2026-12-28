@@ -149,6 +149,7 @@ fun LogsScreen(
 ) {
     val pagingItems = viewModel.events.collectAsLazyPagingItems()
     val selectedFilter by viewModel.filter.collectAsState()
+    val totalEventCount by viewModel.eventCount.collectAsState(initial = 0)
     val selectedEvidenceFilter by viewModel.evidenceFilter.collectAsState()
     val evidence by viewModel.evidence.collectAsState(initial = emptyList())
     val allEvidence by viewModel.allEvidence.collectAsState(initial = emptyList())
@@ -340,8 +341,8 @@ fun LogsScreen(
 
             val eventsListState = rememberLazyListState()
             val density = LocalDensity.current
-            var eventsItemHeightPx by remember(selectedFilter) { mutableStateOf<Float?>(null) }
-            LaunchedEffect(eventsListState, selectedFilter, pagingItems.itemCount) {
+            var eventsItemHeightPx by remember { mutableStateOf<Float?>(null) }
+            LaunchedEffect(eventsListState, pagingItems.itemCount) {
                 if (eventsItemHeightPx == null && pagingItems.itemCount > 2) {
                     val sizes = snapshotFlow { eventsListState.layoutInfo.visibleItemsInfo.map { it.size } }
                         .filter { it.size >= 3 }
@@ -352,7 +353,7 @@ fun LogsScreen(
                 }
             }
             val eventsContentHeightPx = eventsItemHeightPx?.let {
-                it * pagingItems.itemCount + with(density) { 24.dp.toPx() }
+                it * maxOf(totalEventCount, pagingItems.itemCount) + with(density) { 24.dp.toPx() }
             }
             Box(modifier = Modifier.fillMaxSize()) {
             LazyColumn(

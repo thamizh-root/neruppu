@@ -122,6 +122,7 @@ class ClearEventsWithPasswordUseCaseTest {
         var deleteFiles: Boolean = false
 
         override fun getEvents(filter: String): Flow<PagingData<Event>> = flowOf(PagingData.empty())
+        override fun observeEventCount(filter: String): Flow<Int> = flowOf(0)
         override fun getEvidence(filter: String): Flow<List<EvidenceItem>> = flowOf(emptyList())
 
         override suspend fun saveEvent(event: Event): Long = 1L
@@ -152,6 +153,7 @@ class ClearEventsWithPasswordUseCaseTest {
 
     private object FailingSensorRepository : SensorRepository {
         override fun getEvents(filter: String): Flow<PagingData<Event>> = flowOf(PagingData.empty())
+        override fun observeEventCount(filter: String): Flow<Int> = flowOf(0)
         override fun getEvidence(filter: String): Flow<List<EvidenceItem>> = flowOf(emptyList())
         override suspend fun saveEvent(event: Event): Long = 1L
         override suspend fun updateEventAudio(eventId: Long, audioUri: String) = Unit

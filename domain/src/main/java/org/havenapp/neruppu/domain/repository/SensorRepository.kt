@@ -26,6 +26,7 @@ import org.havenapp.neruppu.domain.model.UploadStatus
 
 interface SensorRepository {
     fun getEvents(filter: String = "All"): Flow<PagingData<Event>>
+    fun observeEventCount(filter: String = "All"): Flow<Int>
     fun getEvidence(filter: String = "All"): Flow<List<EvidenceItem>>
     suspend fun saveEvent(event: Event): Long
     suspend fun updateEventAudio(eventId: Long, audioUri: String)
