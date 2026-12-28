@@ -87,6 +87,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -119,6 +120,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import org.havenapp.neruppu.core.ui.theme.*
@@ -336,6 +339,21 @@ fun LogsScreen(
             }
 
             val eventsListState = rememberLazyListState()
+            val density = LocalDensity.current
+            var eventsItemHeightPx by remember(selectedFilter) { mutableStateOf<Float?>(null) }
+            LaunchedEffect(eventsListState, selectedFilter, pagingItems.itemCount) {
+                if (eventsItemHeightPx == null && pagingItems.itemCount > 2) {
+                    val sizes = snapshotFlow { eventsListState.layoutInfo.visibleItemsInfo.map { it.size } }
+                        .filter { it.size >= 3 }
+                        .first()
+                    val median = sizes.sorted()[sizes.size / 2].toFloat()
+                    val spacingPx = with(density) { 10.dp.toPx() }
+                    eventsItemHeightPx = median + spacingPx
+                }
+            }
+            val eventsContentHeightPx = eventsItemHeightPx?.let {
+                it * pagingItems.itemCount + with(density) { 24.dp.toPx() }
+            }
             Box(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
                 state = eventsListState,
@@ -410,6 +428,8 @@ fun LogsScreen(
             }
                 EvidenceScrollbar(
                     listState = eventsListState,
+                    contentHeightPx = eventsContentHeightPx,
+                    averageItemHeightPx = eventsItemHeightPx,
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .fillMaxHeight()
