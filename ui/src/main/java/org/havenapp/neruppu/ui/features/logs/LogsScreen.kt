@@ -42,7 +42,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -336,7 +335,10 @@ fun LogsScreen(
                 EventTag("Light", active = selectedFilter == "Light", onClick = { viewModel.setFilter("Light") })
             }
 
+            val eventsListState = rememberLazyListState()
+            Box(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
+                state = eventsListState,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 16.dp),
@@ -394,6 +396,15 @@ fun LogsScreen(
                         }
                     }
                 }
+            }
+                EvidenceScrollbar(
+                    listState = eventsListState,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .fillMaxHeight()
+                        .width(44.dp)
+                        .padding(end = 20.dp)
+                )
             }
             } else {
                 EvidenceSection(
@@ -457,7 +468,6 @@ private fun EvidenceScrollbar(
     modifier: Modifier = Modifier
 ) {
     val minThumbPx = with(LocalDensity.current) { 40.dp.toPx() }
-    val scope = rememberCoroutineScope()
     var dragging by remember { mutableStateOf(false) }
     val info = listState.layoutInfo
     val visible = info.visibleItemsInfo
@@ -505,9 +515,7 @@ private fun EvidenceScrollbar(
                         .coerceIn(minThumbPx, viewportHeight)
                     val thumbRange = (viewportHeight - thumbHeight).coerceAtLeast(1f)
                     val maxScroll = (contentHeight - viewportHeight).coerceAtLeast(1f)
-                    scope.launch {
-                        listState.scrollBy(dragAmount / thumbRange * maxScroll)
-                    }
+                    listState.dispatchRawDelta(dragAmount / thumbRange * maxScroll)
                 }
             )
         }
