@@ -49,7 +49,7 @@ class TelegramAlertTransport @Inject constructor(
             if (BuildConfig.DEBUG) {
                 Log.d("TelegramAlertTransport", "Sending alert: $payload")
             }
-            val textMsg = AlertMessageFormatter.format(payload)
+            val textMsg = AlertMessageFormatter.formatText(payload)
 
             when (payload) {
                 is AlertPayload.TextAlert -> {

@@ -51,7 +51,7 @@ class MatrixAlertTransport @Inject constructor(
             }
             when (payload) {
                  is AlertPayload.TextAlert -> {
-                     val msg = AlertMessageFormatter.format(payload)
+                     val msg = AlertMessageFormatter.formatText(payload)
                     if (BuildConfig.DEBUG) {
                         Log.d("MatrixAlertTransport", "Sending text event...")
                     }
@@ -62,7 +62,7 @@ class MatrixAlertTransport @Inject constructor(
                 }
 
                  is AlertPayload.MediaAlert -> {
-                     val textMsg = AlertMessageFormatter.format(payload)
+                     val textMsg = AlertMessageFormatter.formatText(payload)
                     if (BuildConfig.DEBUG) {
                         Log.d("MatrixAlertTransport", "Sending initial text alert...")
                     }
