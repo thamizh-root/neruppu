@@ -150,6 +150,7 @@ fun LogsScreen(
     val pagingItems = viewModel.events.collectAsLazyPagingItems()
     val selectedFilter by viewModel.filter.collectAsState()
     val totalEventCount by viewModel.eventCount.collectAsState(initial = 0)
+    val eventCounts by viewModel.eventCounts.collectAsState(initial = EventCounts())
     val selectedEvidenceFilter by viewModel.evidenceFilter.collectAsState()
     val evidence by viewModel.evidence.collectAsState(initial = emptyList())
     val allEvidence by viewModel.allEvidence.collectAsState(initial = emptyList())
@@ -327,7 +328,7 @@ fun LogsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 12.dp)
+                    .padding(top = 12.dp, bottom = 4.dp)
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -338,6 +339,17 @@ fun LogsScreen(
                 EventTag("Sound", active = selectedFilter == "Sound", onClick = { viewModel.setFilter("Sound") })
                 EventTag("Light", active = selectedFilter == "Light", onClick = { viewModel.setFilter("Light") })
             }
+            Text(
+                text = buildString {
+                    append(if (eventCounts.all == 1) "1 event" else "${eventCounts.all} events")
+                    append(" · ${eventCounts.motion} motion")
+                    append(" · ${eventCounts.sound} sound")
+                    append(" · ${eventCounts.light} light")
+                },
+                color = TextSecondary,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
 
             val eventsListState = rememberLazyListState()
             val density = LocalDensity.current
@@ -472,9 +484,20 @@ private data class ScrollbarMetrics(
 private fun evidenceDateLabel(date: LocalDate, today: LocalDate = LocalDate.now()): String {
     if (date == today) return "Today"
     if (date == today.minusDays(1)) return "Yesterday"
-    val pattern = if (date.year == today.year) "EEEE, d MMMM" else "EEEE, d MMMM yyyy"
+    val pattern = if (date.year == today.year) "EEEE d MMMM" else "EEEE d MMMM yyyy"
     return date.format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
         .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
+}
+
+private fun evidenceItemDateTimeLabel(instant: Instant, context: android.content.Context): String {
+    val time = android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date.from(instant))
+    val zone = ZoneId.systemDefault()
+    val date = instant.atZone(zone).toLocalDate()
+    val today = LocalDate.now()
+    if (date == today) return time
+    val pattern = if (date.year == today.year) "d MMM" else "d MMM yyyy"
+    val day = date.format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
+    return "$day $time"
 }
 
 @Composable
@@ -838,7 +861,9 @@ private fun EvidenceTile(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val timeFormatter = remember(context) { android.text.format.DateFormat.getTimeFormat(context) }
+    val mediaDurationMs = if (item.kind == EvidenceKind.VIDEO || item.kind == EvidenceKind.AUDIO) {
+        rememberMediaDuration(item.uri)
+    } else null
     val shape = RoundedCornerShape(8.dp)
     Box(
         modifier = modifier
@@ -935,7 +960,7 @@ private fun EvidenceTile(
             }
         }
         Text(
-            text = timeFormatter.format(java.util.Date.from(item.timestamp)),
+            text = evidenceItemDateTimeLabel(item.timestamp, context),
             color = Color.White,
             fontSize = 10.sp,
             modifier = Modifier
@@ -945,8 +970,9 @@ private fun EvidenceTile(
                 .padding(horizontal = 4.dp, vertical = 1.dp)
         )
         if (item.kind == EvidenceKind.VIDEO || item.kind == EvidenceKind.AUDIO) {
+            val kindLabel = if (item.kind == EvidenceKind.VIDEO) "Video" else "Audio"
             Text(
-                text = if (item.kind == EvidenceKind.VIDEO) "Video" else "Audio",
+                text = mediaDurationMs?.let { "$kindLabel ${formatTime(it.toInt())}" } ?: kindLabel,
                 color = Color.White,
                 fontSize = 10.sp,
                 modifier = Modifier
@@ -1093,6 +1119,26 @@ private fun rememberVideoThumbnail(path: String): Bitmap? {
         }
     }
     return bitmap
+}
+
+@Composable
+private fun rememberMediaDuration(path: String): Long? {
+    var durationMs by remember(path) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(path) {
+        durationMs = withContext(Dispatchers.IO) {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(path)
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                    ?.toLongOrNull()
+            } catch (_: Exception) {
+                null
+            } finally {
+                runCatching { retriever.release() }
+            }
+        }
+    }
+    return durationMs
 }
 
 @Composable
@@ -1431,7 +1477,6 @@ fun EventItem(
     var expanded by remember { mutableStateOf(false) }
     var showVideoViewer by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val timeFormatter = remember(context) { android.text.format.DateFormat.getTimeFormat(context) }
     val mediaExists = event.mediaUri?.let { File(Uri.parse(it).path ?: "").exists() } ?: false
     val audioExists = event.audioUri?.let { File(Uri.parse(it).path ?: "").exists() } ?: false
     val videoExists = event.videoUri?.let { File(Uri.parse(it).path ?: "").exists() } ?: false
@@ -1487,7 +1532,7 @@ fun EventItem(
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = timeFormatter.format(java.util.Date.from(event.timestamp)),
+                        text = evidenceItemDateTimeLabel(event.timestamp, context),
                         color = TextSecondary,
                         style = MaterialTheme.typography.bodyMedium
                     )

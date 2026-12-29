@@ -64,6 +64,15 @@ class LogsViewModel @Inject constructor(
         sensorRepository.observeEventCount(filter)
     }
 
+    val eventCounts: Flow<EventCounts> = combine(
+        sensorRepository.observeEventCount("All"),
+        sensorRepository.observeEventCount("Motion"),
+        sensorRepository.observeEventCount("Sound"),
+        sensorRepository.observeEventCount("Light")
+    ) { all, motion, sound, light ->
+        EventCounts(all, motion, sound, light)
+    }
+
     val allEvidence: Flow<List<EvidenceItem>> = sensorRepository.getEvidence("All")
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -228,3 +237,10 @@ sealed class LogsDeleteMessage {
     object Success : LogsDeleteMessage()
     data class Error(val text: String) : LogsDeleteMessage()
 }
+
+data class EventCounts(
+    val all: Int = 0,
+    val motion: Int = 0,
+    val sound: Int = 0,
+    val light: Int = 0
+)
