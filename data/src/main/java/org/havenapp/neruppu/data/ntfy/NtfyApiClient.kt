@@ -51,7 +51,11 @@ class NtfyApiClient @Inject constructor(
         }
     }
 
-    private fun String.toHeaderValue(): String = replace(Regex("\\s+"), " ").trim()
+    private fun String.toHeaderValue(): String = replace("\r\n", "\\n")
+        .replace("\r", "\\n")
+        .replace("\n", "\\n")
+        .replace(Regex("[ \\t]+"), " ")
+        .trim()
 
     private suspend fun requireSuccess(response: HttpResponse, operation: String) {
         if (response.status.value !in 200..299) {

@@ -85,11 +85,13 @@ class NtfyApiClientTest {
         var message = ""
         var contentType = ""
         var cacheHeader: String? = null
+        var priority = ""
         var body = byteArrayOf()
         val engine = MockEngine { request ->
             method = request.method
             filename = request.headers["Filename"].orEmpty()
             message = request.headers["Message"].orEmpty()
+            priority = request.headers["Priority"].orEmpty()
             contentType = request.body.contentType?.toString().orEmpty()
             cacheHeader = request.headers[HttpHeaders.CacheControl]
             body = request.body.toByteArray()
@@ -101,15 +103,17 @@ class NtfyApiClientTest {
             bytes = byteArrayOf(1, 2, 3),
             mimeType = "audio/mp4",
             fileName = "alert.mp4",
-            message = "Motion detected"
+            message = "Motion detected\n\n---\nActive sensors: Microphone",
+            priority = "high"
         )
 
         assertTrue(result.isSuccess)
         assertEquals(HttpMethod.Put, method)
         assertEquals("alert.mp4", filename)
-        assertEquals("Motion detected", message)
+        assertEquals("Motion detected\\n\\n---\\nActive sensors: Microphone", message)
         assertTrue(contentType.startsWith("audio/mp4"))
         assertEquals(null, cacheHeader)
+        assertEquals("high", priority)
         assertEquals(listOf<Byte>(1, 2, 3), body.toList())
     }
 

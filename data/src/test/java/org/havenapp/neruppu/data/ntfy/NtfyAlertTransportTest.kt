@@ -132,7 +132,7 @@ class NtfyAlertTransportTest {
             apiClient.publishAttachment(
                 bytes = byteArrayOf(4, 5, 6),
                 mimeType = "audio/mp4",
-                fileName = "alert.mp4",
+                fileName = match { it.matches(Regex("alert-audio-\\d{4}-\\d{2}-\\d{2}-\\d{6}\\.mp4")) },
                 message = match {
                     it.contains("Sound detected.") &&
                         it.contains("Active sensors: Camera motion, Microphone") &&

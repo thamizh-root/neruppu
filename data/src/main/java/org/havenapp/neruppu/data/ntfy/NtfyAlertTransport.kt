@@ -26,6 +26,9 @@ import org.havenapp.neruppu.domain.model.AlertPayload
 import org.havenapp.neruppu.domain.transport.AlertTransport
 import org.havenapp.neruppu.domain.util.NtfyConfig
 import java.io.File
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -71,7 +74,7 @@ class NtfyAlertTransport @Inject constructor(
                     val attachmentResult = apiClient.publishAttachment(
                         bytes = uploadBytes,
                         mimeType = payload.mediaFile.mimeType,
-                        fileName = attachmentFileName(payload.mediaFile.mimeType),
+                        fileName = attachmentFileName(payload.mediaFile.mimeType, payload.timestamp),
                         message = formatted.body,
                         title = formatted.title,
                         priority = formatted.priority
@@ -115,9 +118,30 @@ class NtfyAlertTransport @Inject constructor(
         ).getOrThrow()
     }
 
-    private fun attachmentFileName(mimeType: String): String = when {
-        mimeType.startsWith("image/png") -> "alert.png"
-        mimeType.startsWith("image/") -> "alert.jpg"
-        else -> "alert.mp4"
+    private fun attachmentFileName(mimeType: String, timestampMs: Long): String {
+        val time = FILE_TIME_FORMATTER.format(
+            Instant.ofEpochMilli(timestampMs).atZone(ZoneId.systemDefault())
+        )
+        val kind = when {
+            mimeType.startsWith("image/") -> "photo"
+            mimeType.startsWith("video/") -> "video"
+            mimeType.startsWith("audio/") -> "audio"
+            else -> "media"
+        }
+        val extension = when {
+            mimeType == "image/jpeg" -> "jpg"
+            mimeType == "image/png" -> "png"
+            mimeType == "image/webp" -> "webp"
+            mimeType == "audio/mp4" -> "mp4"
+            mimeType == "audio/mpeg" -> "mp3"
+            mimeType == "video/mp4" -> "mp4"
+            mimeType == "video/webm" -> "webm"
+            else -> mimeType.substringAfter('/', "bin").substringBefore(';').filter { it.isLetterOrDigit() }.ifEmpty { "bin" }
+        }
+        return "alert-$kind-$time.$extension"
+    }
+
+    companion object {
+        private val FILE_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmmss")
     }
 }
