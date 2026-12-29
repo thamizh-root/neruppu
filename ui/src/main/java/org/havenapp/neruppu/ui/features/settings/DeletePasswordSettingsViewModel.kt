@@ -50,13 +50,9 @@ class DeletePasswordSettingsViewModel @Inject constructor(
     fun setPassword(newPassword: String, confirmPassword: String, onComplete: (Boolean) -> Unit) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
-            if (newPassword != confirmPassword) {
-                _uiState.update { it.copy(isLoading = false, errorMessage = "Passwords do not match") }
-                onComplete(false)
-                return@launch
-            }
-            if (newPassword.isBlank()) {
-                _uiState.update { it.copy(isLoading = false, errorMessage = "Password cannot be empty") }
+            val validationError = validateNewPassword(newPassword, confirmPassword, "Passwords do not match")
+            if (validationError != null) {
+                _uiState.update { it.copy(isLoading = false, errorMessage = validationError) }
                 onComplete(false)
                 return@launch
             }
@@ -74,8 +70,9 @@ class DeletePasswordSettingsViewModel @Inject constructor(
                 onComplete(false)
                 return@launch
             }
-            if (newPassword != confirmPassword) {
-                _uiState.update { it.copy(isLoading = false, errorMessage = "New passwords do not match") }
+            val validationError = validateNewPassword(newPassword, confirmPassword, "New passwords do not match")
+            if (validationError != null) {
+                _uiState.update { it.copy(isLoading = false, errorMessage = validationError) }
                 onComplete(false)
                 return@launch
             }
@@ -100,5 +97,16 @@ class DeletePasswordSettingsViewModel @Inject constructor(
 
     fun clearMessages() {
         _uiState.update { it.copy(errorMessage = null, successMessage = null) }
+    }
+
+    private fun validateNewPassword(
+        newPassword: String,
+        confirmPassword: String,
+        mismatchMessage: String
+    ): String? {
+        if (newPassword.isBlank()) return "Password cannot be empty"
+        if (!newPassword.all { it.isDigit() }) return "Password must contain digits only"
+        if (newPassword != confirmPassword) return mismatchMessage
+        return null
     }
 }

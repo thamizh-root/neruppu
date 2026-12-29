@@ -59,17 +59,17 @@ class DeletePasswordSettingsViewModelTest {
     fun `TC-SET-01 setup password success updates state`() = runTest(testDispatcher) {
         every { deletePasswordRepository.setPassword(any()) } returns Unit
 
-        viewModel.setPassword("new", "new") {}
+        viewModel.setPassword("1234", "1234") {}
         advanceUntilIdle()
 
         assertTrue(viewModel.uiState.value.hasPassword)
         assertEquals("Delete password set", viewModel.uiState.value.successMessage)
-        verify { deletePasswordRepository.setPassword("new") }
+        verify { deletePasswordRepository.setPassword("1234") }
     }
 
     @Test
     fun `TC-SET-02 setup password error updates message`() = runTest(testDispatcher) {
-        viewModel.setPassword("new", "different") {}
+        viewModel.setPassword("1234", "5678") {}
         advanceUntilIdle()
 
         assertFalse(viewModel.uiState.value.hasPassword)
@@ -83,12 +83,21 @@ class DeletePasswordSettingsViewModelTest {
         every { deletePasswordRepository.setPassword(any()) } returns Unit
 
         viewModel = DeletePasswordSettingsViewModel(deletePasswordRepository)
-        viewModel.changePassword("old", "new", "new") {}
+        viewModel.changePassword("old", "1234", "1234") {}
         advanceUntilIdle()
 
         assertTrue(viewModel.uiState.value.hasPassword)
         assertEquals("Password changed", viewModel.uiState.value.successMessage)
-        verify { deletePasswordRepository.setPassword("new") }
+        verify { deletePasswordRepository.setPassword("1234") }
+    }
+
+    @Test
+    fun `TC-SET-05 setup password rejects non-digit code`() = runTest(testDispatcher) {
+        viewModel.setPassword("12ab", "12ab") {}
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.hasPassword)
+        assertEquals("Password must contain digits only", viewModel.uiState.value.errorMessage)
     }
 
     @Test

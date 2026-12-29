@@ -42,7 +42,7 @@ class DeletePasswordUseCaseTest {
         val repository = FakeDeletePasswordRepository()
         val useCase = DeletePasswordUseCase(repository)
 
-        val result = useCase.setPassword("new-password", "different")
+        val result = useCase.setPassword("1234", "5678")
 
         assertTrue(result is DeletePasswordResult.Error)
         assertEquals("Passwords do not match.", (result as DeletePasswordResult.Error).message)
@@ -54,11 +54,11 @@ class DeletePasswordUseCaseTest {
         val repository = FakeDeletePasswordRepository()
         val useCase = DeletePasswordUseCase(repository)
 
-        val result = useCase.setPassword("new-password", "new-password")
+        val result = useCase.setPassword("1234", "1234")
 
         assertTrue(result is DeletePasswordResult.Success)
         assertTrue(repository.setPasswordCalled)
-        assertEquals("new-password", repository.savedPassword)
+        assertEquals("1234", repository.savedPassword)
     }
 
     @Test
@@ -66,7 +66,7 @@ class DeletePasswordUseCaseTest {
         val repository = FakeDeletePasswordRepository(configured = false)
         val useCase = DeletePasswordUseCase(repository)
 
-        val result = useCase.changePassword("old", "new", "new")
+        val result = useCase.changePassword("old", "1234", "1234")
 
         assertTrue(result is DeletePasswordResult.Error)
         assertEquals("Delete password is not configured.", (result as DeletePasswordResult.Error).message)
@@ -90,11 +90,11 @@ class DeletePasswordUseCaseTest {
         val repository = FakeDeletePasswordRepository(configured = true)
         val useCase = DeletePasswordUseCase(repository)
 
-        val result = useCase.changePassword("old", "new", "new")
+        val result = useCase.changePassword("old", "1234", "1234")
 
         assertTrue(result is DeletePasswordResult.Success)
         assertTrue(repository.setPasswordCalled)
-        assertEquals("new", repository.savedPassword)
+        assertEquals("1234", repository.savedPassword)
     }
 
     @Test
@@ -131,6 +131,18 @@ class DeletePasswordUseCaseTest {
         assertTrue(result is DeletePasswordResult.Success)
         assertTrue(repository.removePasswordCalled)
         assertEquals("old", repository.verifiedPassword)
+    }
+
+    @Test
+    fun `TC-PWD-10 setPassword rejects non-digit password`() {
+        val repository = FakeDeletePasswordRepository()
+        val useCase = DeletePasswordUseCase(repository)
+
+        val result = useCase.setPassword("12ab", "12ab")
+
+        assertTrue(result is DeletePasswordResult.Error)
+        assertEquals("Password must contain digits only.", (result as DeletePasswordResult.Error).message)
+        assertFalse(repository.setPasswordCalled)
     }
 
     private class FakeDeletePasswordRepository(

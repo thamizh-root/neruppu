@@ -56,15 +56,10 @@ class LogsViewModel @Inject constructor(
     fun requestDelete() {
         viewModelScope.launch {
             val hasPassword = hasDeletePasswordUseCase.execute()
-            _deleteState.value = if (hasPassword) {
-                LogsDeleteUiState(showPasswordDialog = true, deleteMessage = null)
+            if (hasPassword) {
+                _deleteState.value = LogsDeleteUiState(showPasswordDialog = true, deleteMessage = null)
             } else {
-                LogsDeleteUiState(
-                    showPasswordDialog = false,
-                    deleteMessage = LogsDeleteMessage.Error(
-                        "Set a delete password in Settings before clearing events."
-                    )
-                )
+                clearLogs("")
             }
         }
     }
