@@ -22,4 +22,5 @@ interface DeletePasswordRepository {
     fun setPassword(password: String)
     fun verifyPassword(password: String): Boolean
     fun removePassword(oldPassword: String): Boolean
+    fun clearPassword()
 }

@@ -17,30 +17,26 @@
 
 package org.havenapp.neruppu.domain.usecase
 
+import org.havenapp.neruppu.domain.repository.AuthProtectionRepository
 import org.havenapp.neruppu.domain.repository.DeletePasswordRepository
 import org.havenapp.neruppu.domain.repository.SensorRepository
 import javax.inject.Inject
 
 class ClearEventsWithPasswordUseCase @Inject constructor(
     private val deletePasswordRepository: DeletePasswordRepository,
+    private val authProtectionRepository: AuthProtectionRepository,
     private val sensorRepository: SensorRepository
 ) {
 
-    suspend fun execute(password: String): ClearEventsResult {
-        val hasPassword = runCatching {
-            deletePasswordRepository.hasPassword()
-        }.getOrElse {
-            return ClearEventsResult.Error("Unable to read delete password settings.")
-        }
-        if (!hasPassword) {
-            return runCatching {
-                sensorRepository.clearEvents(deleteFiles = true)
-                ClearEventsResult.Success
-            }.getOrElse {
-                ClearEventsResult.Error("Failed to clear events.")
-            }
-        }
+    fun isClearingProtected(): Boolean {
+        val hasCode = runCatching { deletePasswordRepository.hasPassword() }.getOrDefault(false)
+        return hasCode && runCatching { authProtectionRepository.protectClearing }.getOrDefault(true)
+    }
 
+    suspend fun execute(password: String): ClearEventsResult {
+        if (!isClearingProtected()) {
+            return clearEvents()
+        }
         val passwordValid = runCatching {
             deletePasswordRepository.verifyPassword(password)
         }.getOrElse {
@@ -49,19 +45,21 @@ class ClearEventsWithPasswordUseCase @Inject constructor(
         if (!passwordValid) {
             return ClearEventsResult.InvalidPassword
         }
+        return clearEvents()
+    }
 
-        return runCatching {
-            sensorRepository.clearEvents(deleteFiles = true)
-            ClearEventsResult.Success
-        }.getOrElse {
-            ClearEventsResult.Error("Failed to clear events.")
-        }
+    suspend fun clearAuthenticated(): ClearEventsResult = clearEvents()
+
+    private suspend fun clearEvents(): ClearEventsResult = runCatching {
+        sensorRepository.clearEvents(deleteFiles = true)
+        ClearEventsResult.Success
+    }.getOrElse {
+        ClearEventsResult.Error("Failed to clear events.")
     }
 }
 
 sealed class ClearEventsResult {
     object Success : ClearEventsResult()
-    object MissingPassword : ClearEventsResult()
     object InvalidPassword : ClearEventsResult()
     data class Error(val message: String) : ClearEventsResult()
 }

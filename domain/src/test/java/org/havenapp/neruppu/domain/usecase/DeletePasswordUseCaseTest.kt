@@ -167,6 +167,10 @@ class DeletePasswordUseCaseTest {
             return verifyResult
         }
 
+        override fun clearPassword() {
+            hasPassword = false
+        }
+
         override fun removePassword(oldPassword: String): Boolean {
             removePasswordCalled = true
             return verifyPassword(oldPassword)

@@ -29,6 +29,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import org.havenapp.neruppu.domain.model.Event
+import org.havenapp.neruppu.domain.repository.AuthProtectionRepository
 import org.havenapp.neruppu.domain.repository.SensorRepository
 import org.havenapp.neruppu.domain.usecase.ClearEventsWithPasswordUseCase
 import org.havenapp.neruppu.domain.usecase.ClearEventsResult
@@ -45,15 +46,19 @@ class LogsScreenTest {
         val sensorRepository = mockk<SensorRepository>()
         val hasDeletePasswordUseCase = mockk<HasDeletePasswordUseCase>()
         val clearEventsWithPasswordUseCase = mockk<ClearEventsWithPasswordUseCase>()
+        val authProtectionRepository = mockk<AuthProtectionRepository>(relaxed = true)
 
         coEvery { sensorRepository.getEvents(any()) } returns flowOf(PagingData.empty())
         every { hasDeletePasswordUseCase.execute() } returns false
+        every { clearEventsWithPasswordUseCase.isClearingProtected() } returns false
+        every { authProtectionRepository.useBiometric } returns true
         coEvery { clearEventsWithPasswordUseCase.execute(any()) } returns ClearEventsResult.Success
 
         return LogsViewModel(
             sensorRepository = sensorRepository,
             hasDeletePasswordUseCase = hasDeletePasswordUseCase,
-            clearEventsWithPasswordUseCase = clearEventsWithPasswordUseCase
+            clearEventsWithPasswordUseCase = clearEventsWithPasswordUseCase,
+            authProtectionRepository = authProtectionRepository
         )
     }
 

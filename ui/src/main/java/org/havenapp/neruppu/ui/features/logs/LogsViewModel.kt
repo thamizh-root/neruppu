@@ -25,6 +25,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import org.havenapp.neruppu.domain.model.Event
+import org.havenapp.neruppu.domain.repository.AuthProtectionRepository
 import org.havenapp.neruppu.domain.repository.SensorRepository
 import org.havenapp.neruppu.domain.usecase.ClearEventsResult
 import org.havenapp.neruppu.domain.usecase.ClearEventsWithPasswordUseCase
@@ -35,7 +36,8 @@ import javax.inject.Inject
 class LogsViewModel @Inject constructor(
     private val sensorRepository: SensorRepository,
     private val hasDeletePasswordUseCase: HasDeletePasswordUseCase,
-    private val clearEventsWithPasswordUseCase: ClearEventsWithPasswordUseCase
+    private val clearEventsWithPasswordUseCase: ClearEventsWithPasswordUseCase,
+    private val authProtectionRepository: AuthProtectionRepository
 ) : ViewModel() {
 
     private val _filter = MutableStateFlow("All")
@@ -53,14 +55,47 @@ class LogsViewModel @Inject constructor(
         _filter.value = filter
     }
 
+    fun isClearingProtected(): Boolean = clearEventsWithPasswordUseCase.isClearingProtected()
+
+    fun hasDeleteCode(): Boolean = hasDeletePasswordUseCase.execute()
+
     fun requestDelete() {
-        viewModelScope.launch {
-            val hasPassword = hasDeletePasswordUseCase.execute()
-            if (hasPassword) {
-                _deleteState.value = LogsDeleteUiState(showPasswordDialog = true, deleteMessage = null)
+        if (clearEventsWithPasswordUseCase.isClearingProtected()) {
+            _deleteState.value = if (authProtectionRepository.useBiometric) {
+                LogsDeleteUiState(showBiometricPrompt = true, deleteMessage = null)
             } else {
-                clearLogs("")
+                LogsDeleteUiState(showPasswordDialog = true, deleteMessage = null)
             }
+        } else {
+            clearLogsAfterAuth()
+        }
+    }
+
+    fun fallbackToPasswordDialog() {
+        _deleteState.value = LogsDeleteUiState(showPasswordDialog = true, deleteMessage = null)
+    }
+
+    fun cancelBiometricAuth() {
+        _deleteState.value = _deleteState.value.copy(showBiometricPrompt = false)
+    }
+
+    fun clearLogsAfterAuth() {
+        viewModelScope.launch {
+            _deleteState.value = _deleteState.value.copy(
+                isDeleting = true,
+                showBiometricPrompt = false,
+                showPasswordDialog = false,
+                deleteMessage = null
+            )
+            val result = clearEventsWithPasswordUseCase.clearAuthenticated()
+            _deleteState.value = _deleteState.value.copy(
+                isDeleting = false,
+                deleteMessage = when (result) {
+                    ClearEventsResult.Success -> LogsDeleteMessage.Success
+                    ClearEventsResult.InvalidPassword -> LogsDeleteMessage.Error("Code is incorrect.")
+                    is ClearEventsResult.Error -> LogsDeleteMessage.Error(result.message)
+                }
+            )
         }
     }
 
@@ -81,11 +116,8 @@ class LogsViewModel @Inject constructor(
                 isDeleting = false,
                 deleteMessage = when (result) {
                     ClearEventsResult.Success -> LogsDeleteMessage.Success
-                    ClearEventsResult.MissingPassword -> LogsDeleteMessage.Error(
-                        "Set a delete password in Settings before clearing events."
-                    )
                     ClearEventsResult.InvalidPassword -> LogsDeleteMessage.Error(
-                        "Password is incorrect."
+                        "Code is incorrect."
                     )
                     is ClearEventsResult.Error -> LogsDeleteMessage.Error(result.message)
                 }
@@ -104,6 +136,7 @@ class LogsViewModel @Inject constructor(
 
 data class LogsDeleteUiState(
     val showPasswordDialog: Boolean = false,
+    val showBiometricPrompt: Boolean = false,
     val isDeleting: Boolean = false,
     val deleteMessage: LogsDeleteMessage? = null
 )

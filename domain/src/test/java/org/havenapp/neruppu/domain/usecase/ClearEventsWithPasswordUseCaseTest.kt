@@ -106,6 +106,10 @@ class ClearEventsWithPasswordUseCaseTest {
 
         override fun verifyPassword(password: String): Boolean = verifyResult
 
+        override fun clearPassword() {
+            hasPassword = false
+        }
+
         override fun removePassword(oldPassword: String): Boolean = verifyResult
     }
 
@@ -113,6 +117,10 @@ class ClearEventsWithPasswordUseCaseTest {
         override fun hasPassword(): Boolean = throw IllegalStateException("read failed")
         override fun setPassword(password: String) = Unit
         override fun verifyPassword(password: String): Boolean = true
+        override fun clearPassword() {
+            hasPassword = false
+        }
+
         override fun removePassword(oldPassword: String): Boolean = true
     }
 

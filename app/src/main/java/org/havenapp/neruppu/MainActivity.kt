@@ -25,7 +25,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.provider.Settings
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -38,6 +38,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.Lifecycle
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -50,16 +52,30 @@ import org.havenapp.neruppu.core.ui.theme.NeruppuOrange
 import org.havenapp.neruppu.core.ui.theme.NeruppuTheme
 import org.havenapp.neruppu.core.ui.theme.TextPrimary
 import org.havenapp.neruppu.core.ui.theme.TextSecondary
+import org.havenapp.neruppu.domain.repository.AuthProtectionRepository
+import org.havenapp.neruppu.domain.repository.DeletePasswordRepository
 import org.havenapp.neruppu.service.MonitoringService
 import org.havenapp.neruppu.ui.features.dashboard.DashboardScreen
 import org.havenapp.neruppu.ui.features.logs.LogsScreen
 import org.havenapp.neruppu.ui.features.logs.LogsViewModel
 import org.havenapp.neruppu.ui.features.permission.PermissionScreen
 import org.havenapp.neruppu.ui.features.settings.SettingsScreen
+import org.havenapp.neruppu.ui.features.settings.PasswordField
+import org.havenapp.neruppu.ui.features.settings.PasswordManagementDialog
+import org.havenapp.neruppu.ui.security.BiometricAuth
+import javax.inject.Inject
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
+
+    @Inject
+    lateinit var deletePasswordRepository: DeletePasswordRepository
+
+    @Inject
+    lateinit var authProtectionRepository: AuthProtectionRepository
+
+    private var stopAuthRequest by mutableIntStateOf(0)
 
     private val monitoringService = mutableStateOf<MonitoringService?>(null)
     private var isBound = false
@@ -149,9 +165,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun handleStopAuthIntent(intent: Intent?) {
+        if (intent?.action == MonitoringService.ACTION_STOP_GUARDING_AUTH) {
+            stopAuthRequest++
+            intent.action = null
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleStopAuthIntent(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen().setKeepOnScreenCondition { !hasPermissions }
         super.onCreate(savedInstanceState)
+        handleStopAuthIntent(intent)
 
         checkAndRequestPermissions()
 
@@ -196,6 +226,108 @@ class MainActivity : ComponentActivity() {
         var savePhotos by remember { mutableStateOf(prefs.getBoolean("save_photos", true)) }
         var useFrontCamera by remember { mutableStateOf(prefs.getBoolean("use_front_camera", false)) }
 
+        val stopAuthRequestToken = stopAuthRequest
+        var pendingStopAfterAuth by remember { mutableStateOf(false) }
+        var showStopCodeDialog by remember { mutableStateOf(false) }
+        var stopCode by remember { mutableStateOf("") }
+        var showEventsCodeDialog by remember { mutableStateOf(false) }
+        var eventsCode by remember { mutableStateOf("") }
+
+        val performVerifiedStop: () -> Unit = {
+            val currentService = monitoringService.value
+            if (currentService != null) {
+                if (currentService.isMonitoring.value) currentService.toggleMonitoring()
+            } else {
+                pendingStopAfterAuth = true
+            }
+        }
+
+        val requestStopAuthentication: () -> Unit = {
+            val protected = deletePasswordRepository.hasPassword() &&
+                authProtectionRepository.protectStopping
+            if (!protected) {
+                performVerifiedStop()
+            } else {
+                val activity = context as? FragmentActivity
+                if (activity != null && authProtectionRepository.useBiometric && BiometricAuth.isAvailable(context)) {
+                    BiometricAuth.authenticate(
+                        activity = activity,
+                        title = "Verify to stop guarding",
+                        subtitle = "Confirm your fingerprint to stop Neruppu"
+                    ) { result ->
+                        when (result) {
+                            BiometricAuth.Result.Authenticated -> performVerifiedStop()
+                            BiometricAuth.Result.UseCode -> {
+                                stopCode = ""
+                                showStopCodeDialog = true
+                            }
+                            BiometricAuth.Result.Cancelled -> Unit
+                        }
+                    }
+                } else {
+                    stopCode = ""
+                    showStopCodeDialog = true
+                }
+            }
+        }
+
+        val requestEventsAuthentication: () -> Unit = {
+            val protectedEvents = deletePasswordRepository.hasPassword() &&
+                authProtectionRepository.protectEvents
+            if (!protectedEvents) {
+                selectedTab = 1
+            } else {
+                val activity = context as? FragmentActivity
+                if (activity != null && authProtectionRepository.useBiometric && BiometricAuth.isAvailable(context)) {
+                    BiometricAuth.authenticate(
+                        activity = activity,
+                        title = "Verify to view past events",
+                        subtitle = "Confirm your fingerprint to view past events"
+                    ) { result ->
+                        when (result) {
+                            BiometricAuth.Result.Authenticated -> selectedTab = 1
+                            BiometricAuth.Result.UseCode -> {
+                                eventsCode = ""
+                                showEventsCodeDialog = true
+                            }
+                            BiometricAuth.Result.Cancelled -> Unit
+                        }
+                    }
+                } else {
+                    eventsCode = ""
+                    showEventsCodeDialog = true
+                }
+            }
+        }
+
+        val lifecycleOwner = LocalLifecycleOwner.current
+        DisposableEffect(lifecycleOwner) {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_STOP && selectedTab == 1 &&
+                    deletePasswordRepository.hasPassword() && authProtectionRepository.protectEvents
+                ) {
+                    selectedTab = 0
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        }
+
+        LaunchedEffect(stopAuthRequestToken) {
+            if (stopAuthRequestToken > 0) {
+                selectedTab = 0
+                requestStopAuthentication()
+            }
+        }
+
+        LaunchedEffect(monitoringService.value, pendingStopAfterAuth) {
+            val currentService = monitoringService.value
+            if (pendingStopAfterAuth && currentService != null) {
+                if (currentService.isMonitoring.value) currentService.toggleMonitoring()
+                pendingStopAfterAuth = false
+            }
+        }
+
         Scaffold(
             bottomBar = {
                 NavigationBar(
@@ -218,7 +350,7 @@ class MainActivity : ComponentActivity() {
                     )
                     NavigationBarItem(
                         selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
+                        onClick = { requestEventsAuthentication() },
                         icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) },
                         label = { Text(stringResource(R.string.nav_events), style = MaterialTheme.typography.labelMedium) },
                         colors = NavigationBarItemDefaults.colors(
@@ -273,8 +405,10 @@ class MainActivity : ComponentActivity() {
                                             }
                                             val intent = Intent(context, MonitoringService::class.java)
                                             context.startForegroundService(intent)
+                                            service.toggleMonitoring()
+                                        } else {
+                                            requestStopAuthentication()
                                         }
-                                        service.toggleMonitoring()
                                     },
                                 useFrontCamera = useFrontCamera,
                                 sessionStartTime = sessionStartTime,
@@ -339,6 +473,76 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     }
+                }
+
+                if (showStopCodeDialog) {
+                    PasswordManagementDialog(
+                        title = "Verify code",
+                        description = "Enter your code to stop guarding. If you cancel, guarding continues.",
+                        fields = listOf(
+                            PasswordField(
+                                label = "Code",
+                                value = stopCode,
+                                onValueChange = { stopCode = it.filter(Char::isDigit) },
+                                isPassword = true,
+                                digitsOnly = true
+                            )
+                        ),
+                        confirmText = "Verify",
+                        isVisible = showStopCodeDialog,
+                        onConfirm = {
+                            if (deletePasswordRepository.verifyPassword(stopCode)) {
+                                showStopCodeDialog = false
+                                stopCode = ""
+                                performVerifiedStop()
+                            } else {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "Code is incorrect.",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        },
+                        onDismiss = {
+                            showStopCodeDialog = false
+                            stopCode = ""
+                        }
+                    )
+                }
+
+                if (showEventsCodeDialog) {
+                    PasswordManagementDialog(
+                        title = "Verify code",
+                        description = "Enter your code to view past events. If you cancel, events stay hidden.",
+                        fields = listOf(
+                            PasswordField(
+                                label = "Code",
+                                value = eventsCode,
+                                onValueChange = { eventsCode = it.filter(Char::isDigit) },
+                                isPassword = true,
+                                digitsOnly = true
+                            )
+                        ),
+                        confirmText = "Verify",
+                        isVisible = showEventsCodeDialog,
+                        onConfirm = {
+                            if (deletePasswordRepository.verifyPassword(eventsCode)) {
+                                showEventsCodeDialog = false
+                                eventsCode = ""
+                                selectedTab = 1
+                            } else {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "Code is incorrect.",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        },
+                        onDismiss = {
+                            showEventsCodeDialog = false
+                            eventsCode = ""
+                        }
+                    )
                 }
             }
         }

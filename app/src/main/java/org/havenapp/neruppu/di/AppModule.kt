@@ -28,6 +28,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import org.havenapp.neruppu.data.camera.CameraManager
 import org.havenapp.neruppu.data.local.AlertTargetStore
+import org.havenapp.neruppu.data.local.AuthProtectionStore
 import org.havenapp.neruppu.data.local.DeletePasswordStore
 import org.havenapp.neruppu.data.local.dao.EventDao
 import org.havenapp.neruppu.data.local.NeruppuDatabase
@@ -36,6 +37,7 @@ import org.havenapp.neruppu.data.repository.MediaUploadRepositoryImpl
 import org.havenapp.neruppu.data.repository.SensorRepositoryImpl
 import org.havenapp.neruppu.data.telegram.TelegramAlertTransport
 import org.havenapp.neruppu.domain.repository.AlertTargetRepository
+import org.havenapp.neruppu.domain.repository.AuthProtectionRepository
 import org.havenapp.neruppu.domain.repository.DeletePasswordRepository
 import org.havenapp.neruppu.domain.repository.MediaUploadRepository
 import org.havenapp.neruppu.domain.repository.SensorRepository
@@ -120,5 +122,13 @@ object AppModule {
         @ApplicationContext context: Context
     ): DeletePasswordRepository {
         return DeletePasswordStore(context)
+    }
+
+    @Provides
+    @Singleton
+    fun provideAuthProtectionRepository(
+        @ApplicationContext context: Context
+    ): AuthProtectionRepository {
+        return AuthProtectionStore(context)
     }
 }

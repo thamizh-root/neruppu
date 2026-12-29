@@ -61,8 +61,12 @@ class DeletePasswordStore @Inject constructor(
 
     override fun removePassword(oldPassword: String): Boolean {
         if (!verifyPassword(oldPassword)) return false
-        prefs.edit().remove(KEY_HASH).apply()
+        clearPassword()
         return true
+    }
+
+    override fun clearPassword() {
+        prefs.edit().remove(KEY_HASH).apply()
     }
 
     companion object {
