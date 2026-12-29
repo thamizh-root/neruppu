@@ -21,17 +21,21 @@ import java.security.SecureRandom
 import java.util.Random
 
 /**
- * Generates a human-friendly ntfy topic made of five random BIP-39 English words.
+ * Generates a human-friendly ntfy topic made of "neruppu" followed by four random BIP-39 English words.
  */
 class NtfyTopicGenerator(
     private val random: Random = SecureRandom()
 ) {
-    fun generate(): String = (1..WORDS_PER_TOPIC)
-        .map { words[random.nextInt(words.size)] }
-        .joinToString("-")
+    fun generate(): String = buildString {
+        append(TOPIC_PREFIX)
+        repeat(WORDS_PER_TOPIC) {
+            append('-').append(words[random.nextInt(words.size)])
+        }
+    }
 
     private companion object {
-        const val WORDS_PER_TOPIC = 5
+        const val TOPIC_PREFIX = "neruppu"
+        const val WORDS_PER_TOPIC = 4
 
         val words: List<String> by lazy {
             val stream = NtfyTopicGenerator::class.java.getResourceAsStream("/bip39_english.txt")

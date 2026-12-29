@@ -24,13 +24,14 @@ import java.util.Random
 
 class NtfyTopicGeneratorTest {
     @Test
-    fun `TC-NTFY-GEN-01 generates five BIP39 words joined by dashes`() {
+    fun `TC-NTFY-GEN-01 generates neruppu followed by four BIP39 words joined by dashes`() {
         val generator = NtfyTopicGenerator(Random(42))
 
         val topic = generator.generate()
 
         val words = topic.split("-")
         assertEquals(5, words.size)
+        assertEquals("neruppu", words.first())
         assertTrue(words.all { it.matches(Regex("[a-z]+")) })
         assertTrue(NtfyConfig.isValidTopic(topic))
     }
