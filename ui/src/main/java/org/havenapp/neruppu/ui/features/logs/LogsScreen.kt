@@ -605,7 +605,7 @@ fun DeleteConfirmationDialog(
                     color = TextSecondary
                 )
                 Text(
-                    "A configured delete password must be verified before anything is removed.",
+                    "If a delete password is set, it must be verified before anything is removed.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextPrimary
                 )

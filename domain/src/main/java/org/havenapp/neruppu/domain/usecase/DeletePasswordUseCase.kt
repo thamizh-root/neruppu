@@ -87,6 +87,9 @@ class DeletePasswordUseCase @Inject constructor(
         if (newPassword.isBlank()) {
             return "Password cannot be empty."
         }
+        if (!newPassword.all { it.isDigit() }) {
+            return "Password must contain digits only."
+        }
         if (newPassword != confirmPassword) {
             return "Passwords do not match."
         }

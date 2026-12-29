@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.havenapp.neruppu.domain.model.AlertTarget
 import org.havenapp.neruppu.domain.repository.AlertTargetRepository
 import org.havenapp.neruppu.domain.repository.DeletePasswordRepository
+import org.havenapp.neruppu.domain.usecase.DeletePasswordUseCase
 import org.havenapp.neruppu.domain.repository.MatrixConfigRepository
 import org.havenapp.neruppu.domain.repository.TelegramConfigRepository
 import org.havenapp.neruppu.domain.transport.AlertTransport
@@ -71,7 +72,7 @@ class SettingsScreenTest {
                         alertTransport = FakeAlertTransport()
                     ),
                     deletePasswordViewModel = DeletePasswordSettingsViewModel(
-                        deletePasswordRepository = FakeDeletePasswordRepository()
+                        deletePasswordUseCase = DeletePasswordUseCase(FakeDeletePasswordRepository())
                     )
                 )
             }
@@ -112,7 +113,7 @@ class SettingsScreenTest {
                         alertTransport = FakeAlertTransport()
                     ),
                     deletePasswordViewModel = DeletePasswordSettingsViewModel(
-                        deletePasswordRepository = FakeDeletePasswordRepository()
+                        deletePasswordUseCase = DeletePasswordUseCase(FakeDeletePasswordRepository())
                     )
                 )
             }
