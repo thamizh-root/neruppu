@@ -56,7 +56,8 @@ data class IntegrationField(
     val placeholder: String,
     val value: String,
     val onValueChange: (String) -> Unit,
-    val isPassword: Boolean = false
+    val isPassword: Boolean = false,
+    val helperText: String? = null
 )
 
 data class NtfyPopupExtras(
@@ -119,12 +120,12 @@ fun IntegrationConfigPopup(
 
                 if (integrationType == IntegrationType.NTFY && ntfyExtras != null) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedButton(
                             onClick = ntfyExtras.onGenerateTopic,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 44.dp),
                             shape = RoundedCornerShape(8.dp),
                             border = BorderStroke(1.dp, NeruppuOrange),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = NeruppuOrange)
@@ -134,7 +135,7 @@ fun IntegrationConfigPopup(
                         OutlinedButton(
                             onClick = ntfyExtras.onCopyTopic,
                             enabled = ntfyExtras.canCopyTopic,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 44.dp),
                             shape = RoundedCornerShape(8.dp),
                             border = BorderStroke(1.dp, NeruppuOrange),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = NeruppuOrange)
@@ -183,15 +184,21 @@ fun IntegrationConfigPopup(
                         style = MaterialTheme.typography.bodySmall,
                         lineHeight = 16.sp
                     )
+                    Text(
+                        text = NtfyConfig.SERVER_LIMITS_HELP,
+                        color = TextSecondary,
+                        style = MaterialTheme.typography.bodySmall,
+                        lineHeight = 16.sp
+                    )
                 }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Button(
                         onClick = { if (actions.saveConfig()) onDismiss() },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 44.dp),
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = NeruppuOrange)
                     ) {
@@ -200,7 +207,7 @@ fun IntegrationConfigPopup(
 
                     OutlinedButton(
                         onClick = { actions.testConnection() },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 44.dp),
                         enabled = uiState.isSaved && !uiState.isLoading,
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = NeruppuOrange),
@@ -221,7 +228,7 @@ fun IntegrationConfigPopup(
                 if (uiState.isSaved && showMockMessage) {
                     Button(
                         onClick = { actions.sendMockMessage() },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
                         enabled = !uiState.isLoading,
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = NeruppuGreen)
@@ -290,40 +297,51 @@ private fun IntegrationFieldInput(field: IntegrationField) {
     val isVisibleState = remember(field.label) { mutableStateOf(false) }
     val isVisible = if (field.isPassword) isVisibleState.value else true
 
-    OutlinedTextField(
-        value = field.value,
-        onValueChange = field.onValueChange,
-        label = { Text(field.label, color = TextSecondary) },
-        placeholder = { Text(field.placeholder) },
-        singleLine = true,
-        visualTransformation = if (field.isPassword && !isVisible) {
-            PasswordVisualTransformation()
-        } else {
-            VisualTransformation.None
-        },
-        trailingIcon = if (field.isPassword) {
-            {
-                IconButton(onClick = { isVisibleState.value = !isVisibleState.value }) {
-                    Icon(
-                        imageVector = if (isVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                        contentDescription = if (isVisible) "Hide token" else "Show token",
-                        tint = TextSecondary
-                    )
+    Column(modifier = Modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            value = field.value,
+            onValueChange = field.onValueChange,
+            label = { Text(field.label, color = TextSecondary) },
+            placeholder = { Text(field.placeholder) },
+            singleLine = true,
+            visualTransformation = if (field.isPassword && !isVisible) {
+                PasswordVisualTransformation()
+            } else {
+                VisualTransformation.None
+            },
+            trailingIcon = if (field.isPassword) {
+                {
+                    IconButton(onClick = { isVisibleState.value = !isVisibleState.value }) {
+                        Icon(
+                            imageVector = if (isVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                            contentDescription = if (isVisible) "Hide token" else "Show token",
+                            tint = TextSecondary
+                        )
+                    }
                 }
-            }
-        } else {
-            null
-        },
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedTextColor = TextPrimary,
-            unfocusedTextColor = TextPrimary,
-            cursorColor = NeruppuOrange,
-            focusedBorderColor = NeruppuOrange,
-            unfocusedBorderColor = BorderTertiary,
-            unfocusedContainerColor = Color.White,
-            focusedContainerColor = Color.White
+            } else {
+                null
+            },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(8.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = TextPrimary,
+                unfocusedTextColor = TextPrimary,
+                cursorColor = NeruppuOrange,
+                focusedBorderColor = NeruppuOrange,
+                unfocusedBorderColor = BorderTertiary,
+                unfocusedContainerColor = Color.White,
+                focusedContainerColor = Color.White
+            )
         )
-    )
+        field.helperText?.let { helper ->
+            Text(
+                text = helper,
+                color = TextSecondary,
+                style = MaterialTheme.typography.bodySmall,
+                lineHeight = 16.sp,
+                modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+            )
+        }
+    }
 }

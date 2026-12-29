@@ -60,6 +60,7 @@ import org.havenapp.neruppu.worker.EventNotificationWorker
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -311,7 +312,7 @@ class MonitoringService : LifecycleService() {
             "TRIGGER_MOTION_EVENT" -> {
                 val level = intent.getDoubleExtra("motion_level", 0.0)
                 serviceScope.launch {
-                    handleEvent(SensorType.CAMERA_MOTION, "Camera motion detected: Level ${String.format("%.2f", level)}")
+                    handleEvent(SensorType.CAMERA_MOTION, "Motion detected (${intensityPercent(level.toFloat(), 15f)}% of threshold)")
                 }
             }
         }
@@ -380,7 +381,7 @@ class MonitoringService : LifecycleService() {
                     if (_isMonitoring.value && level > 15.0) {
                         Log.v("MonitoringService", "THRESHOLD EXCEEDED: $level")
                         serviceScope.launch {
-                            handleEvent(SensorType.CAMERA_MOTION, "Camera motion detected: Level ${String.format("%.2f", level)}")
+                            handleEvent(SensorType.CAMERA_MOTION, "Motion detected (${intensityPercent(level.toFloat(), 15f)}% of threshold)")
                         }
                     }
                 }
@@ -403,7 +404,7 @@ class MonitoringService : LifecycleService() {
                     .onEach { magnitude ->
                         Log.v("MonitoringService", "Motion event received")
                         serviceScope.launch {
-                            handleEvent(SensorType.ACCELEROMETER, "Physical motion detected: Magnitude $magnitude")
+                            handleEvent(SensorType.ACCELEROMETER, "Movement detected (${intensityPercent(magnitude, 12f)}% of threshold)")
                         }
                     }
 
@@ -423,7 +424,7 @@ class MonitoringService : LifecycleService() {
                 // Significant Motion Monitoring (Ultra-low power wakeups)
                 launch {
                     significantMotionDriver.observeSignificantMotion().collect {
-                        handleEvent(SensorType.ACCELEROMETER, "Significant motion detected (hardware trigger)")
+                        handleEvent(SensorType.ACCELEROMETER, "Phone moved (accelerometer)")
                     }
                 }
                 
@@ -484,7 +485,7 @@ class MonitoringService : LifecycleService() {
                     if (_isMonitoring.value && spike > threshold && isRecordingAudio.compareAndSet(false, true)) {
                         Log.i("MonitoringService", "AUDIO TRIGGER (SPIKE): $spike (Threshold: $threshold, Fast: $fastBaseline, Slow: $slowBaseline)")
                         serviceScope.launch {
-                            val eventId = handleEvent(SensorType.MICROPHONE, "Acoustic spike detected: ${spike.toInt()}")
+                            val eventId = handleEvent(SensorType.MICROPHONE, "Sound detected (${intensityPercent(spike, threshold)}% of threshold)")
                             startAudioRecording(eventId)
                         }
                     } else if (spike > (threshold * 0.5f)) {
@@ -493,6 +494,11 @@ class MonitoringService : LifecycleService() {
                     }
                 }
         }
+    }
+
+    private fun intensityPercent(level: Float, threshold: Float): Int {
+        if (threshold <= 0f) return 0
+        return ((level / threshold) * 100f).roundToInt().coerceAtLeast(1)
     }
 
     private fun startAudioRecording(eventId: Long = -1) {

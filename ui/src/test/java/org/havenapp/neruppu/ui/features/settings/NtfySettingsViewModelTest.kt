@@ -21,12 +21,15 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.havenapp.neruppu.domain.model.AlertPayload
+import org.havenapp.neruppu.domain.model.AlertTarget
+import org.havenapp.neruppu.domain.repository.AlertTargetRepository
 import org.havenapp.neruppu.domain.repository.NtfyConfigRepository
 import org.havenapp.neruppu.domain.transport.AlertTransport
 import org.havenapp.neruppu.domain.util.NtfyConfig
@@ -41,6 +44,7 @@ import org.junit.Test
 class NtfySettingsViewModelTest {
     private val testDispatcher = UnconfinedTestDispatcher()
     private val configRepository = TestNtfyConfigRepository()
+    private val alertTargetRepository = mockk<AlertTargetRepository>(relaxed = true)
     private val alertTransport = mockk<AlertTransport>()
 
     private lateinit var viewModel: NtfySettingsViewModel
@@ -51,6 +55,7 @@ class NtfySettingsViewModelTest {
         every { alertTransport.attachesMedia } returns false
         viewModel = NtfySettingsViewModel(
             configRepository = configRepository,
+            alertTargetRepository = alertTargetRepository,
             alertTransport = alertTransport
         )
     }
@@ -61,7 +66,7 @@ class NtfySettingsViewModelTest {
     }
 
     @Test
-    fun `TC-NTFY-VM-01 save normalizes URL and stores config without activating`() {
+    fun `TC-NTFY-VM-01 save normalizes URL, stores config and activates ntfy`() {
         viewModel.onServerUrlChange(" ntfy.example.com/ ")
         viewModel.onTopicChange("my-topic_123")
         viewModel.onTokenChange("\n tk_secret \r\n")
@@ -76,6 +81,7 @@ class NtfySettingsViewModelTest {
         assertTrue(viewModel.uiState.value.isSaved)
         assertEquals("https://ntfy.example.com", viewModel.uiState.value.serverUrl)
         assertEquals("tk_secret", viewModel.uiState.value.accessToken)
+        verify { alertTargetRepository.setActiveTarget(AlertTarget.NTFY) }
     }
 
     @Test

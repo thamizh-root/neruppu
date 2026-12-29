@@ -27,7 +27,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.havenapp.neruppu.domain.di.NtfyTransport
 import org.havenapp.neruppu.domain.model.AlertPayload
+import org.havenapp.neruppu.domain.model.AlertTarget
 import org.havenapp.neruppu.domain.model.SensorType
+import org.havenapp.neruppu.domain.repository.AlertTargetRepository
 import org.havenapp.neruppu.domain.repository.NtfyConfigRepository
 import org.havenapp.neruppu.domain.transport.AlertTransport
 import org.havenapp.neruppu.domain.util.NtfyConfig
@@ -47,6 +49,7 @@ data class NtfyUiState(
 @HiltViewModel
 class NtfySettingsViewModel @Inject constructor(
     private val configRepository: NtfyConfigRepository,
+    private val alertTargetRepository: AlertTargetRepository,
     @NtfyTransport private val alertTransport: AlertTransport
 ) : ViewModel(), IntegrationConfigActions {
 
@@ -112,6 +115,9 @@ class NtfySettingsViewModel @Inject constructor(
         configRepository.attachMedia = current.attachMedia
 
         val complete = configRepository.isComplete
+        if (complete) {
+            alertTargetRepository.setActiveTarget(AlertTarget.NTFY)
+        }
         _uiState.update {
             it.copy(
                 serverUrl = normalizedUrl,

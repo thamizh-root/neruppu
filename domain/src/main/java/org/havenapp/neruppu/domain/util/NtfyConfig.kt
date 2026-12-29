@@ -23,6 +23,14 @@ object NtfyConfig {
     const val DEFAULT_SERVER_URL = "https://ntfy.sh"
     const val NOTIFICATION_TITLE = "Neruppu Security Alert"
     const val TEST_NOTIFICATION = "Neruppu test notification"
+    const val MAX_FILE_BYTES = 2L * 1024 * 1024
+    const val MAX_WINDOW_BYTES = 20L * 1024 * 1024
+    const val QUOTA_WINDOW_MS = 3L * 60 * 60 * 1000
+    const val PRIORITY_LOW = "low"
+    const val PRIORITY_HIGH = "high"
+    const val SERVER_LIMITS_HELP = "ntfy.sh limits: 250 messages per day and 20 MB per 3 hours per topic or IP, and 2 MB per file. These limits apply only to ntfy.sh, not to self-hosted ntfy servers. Creating a free ntfy account lets you track your limits."
+    const val MEDIA_QUOTA_FALLBACK = "Media not uploaded: ntfy.sh quota may be exceeded (max 250 messages/day, 2 MB per file, 20 MB per 3 hours per account or IP). These limits apply only to ntfy.sh, not to self-hosted servers."
+    const val TOKEN_HELP = "Optional. Only needed to publish to your private topics on an ntfy account; leave empty for public topics."
     const val TOPIC_HELP = "Use a hard-to-guess topic. Anyone who knows it can read your alerts; tap Generate to create a random one."
     const val MEDIA_WARNING = "No end-to-end encryption: the ntfy server administrator and anyone who knows the topic can read alerts and attachments."
 

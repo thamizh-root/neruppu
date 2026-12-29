@@ -66,11 +66,13 @@ class NtfyApiClient @Inject constructor(
 
     suspend fun publishText(
         text: String,
-        title: String = NtfyConfig.NOTIFICATION_TITLE
+        title: String = NtfyConfig.NOTIFICATION_TITLE,
+        priority: String? = null
     ): Result<Unit> = runCatching {
         val response = client.post(endpointUrl()) {
             addAuthorization()
-            header("Title", title)
+            header("Title", title.toHeaderValue())
+            if (priority != null) header("Priority", priority)
             setBody(TextContent(text, ContentType.Text.Plain))
         }
         requireSuccess(response, "publish")
@@ -81,13 +83,15 @@ class NtfyApiClient @Inject constructor(
         mimeType: String,
         fileName: String,
         message: String,
-        title: String = NtfyConfig.NOTIFICATION_TITLE
+        title: String = NtfyConfig.NOTIFICATION_TITLE,
+        priority: String? = null
     ): Result<Unit> = runCatching {
         val response = client.put(endpointUrl()) {
             addAuthorization()
             header("Title", title.toHeaderValue())
             header("Message", message.toHeaderValue())
             header("Filename", fileName.toHeaderValue())
+            if (priority != null) header("Priority", priority)
             contentType(ContentType.parse(mimeType))
             setBody(bytes)
         }

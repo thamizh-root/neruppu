@@ -101,6 +101,7 @@ import org.havenapp.neruppu.core.ui.theme.NeruppuTheme
 import org.havenapp.neruppu.core.ui.theme.TextPrimary
 import org.havenapp.neruppu.core.ui.theme.TextSecondary
 import org.havenapp.neruppu.domain.model.AlertTarget
+import org.havenapp.neruppu.domain.util.NtfyConfig
 import org.havenapp.neruppu.ui.components.ScreenHeader
 
 @Composable
@@ -204,11 +205,12 @@ fun SettingsScreen(
             onValueChange = ntfyViewModel::onServerUrlChange
         ),
         IntegrationField(
-            label = "Access Token (optional)",
+            label = "Access token (optional)",
             placeholder = "tk_...",
             value = ntfyUiState.accessToken,
             onValueChange = ntfyViewModel::onTokenChange,
-            isPassword = true
+            isPassword = true,
+            helperText = NtfyConfig.TOKEN_HELP
         ),
         IntegrationField(
             label = "Topic",
@@ -469,7 +471,7 @@ fun SettingsScreen(
         uiState = ntfyUiState,
         actions = ntfyViewModel,
         fields = ntfyFields,
-        descriptionText = "Configure an ntfy server and topic to receive alerts. Subscribe to the same topic in the ntfy app or any compatible client.",
+        descriptionText = "Configure an ntfy server and topic to receive alerts. Subscribe to the same topic in the ntfy app or any compatible client. An access token is optional and only needed for private topics on an ntfy account.",
         ntfyExtras = NtfyPopupExtras(
             attachMedia = ntfyUiState.attachMedia,
             onAttachMediaChange = ntfyViewModel::onAttachMediaChange,

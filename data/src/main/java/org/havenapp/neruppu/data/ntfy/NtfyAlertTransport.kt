@@ -24,7 +24,7 @@ import org.havenapp.neruppu.data.BuildConfig
 import org.havenapp.neruppu.data.util.JpegCompressor
 import org.havenapp.neruppu.domain.model.AlertPayload
 import org.havenapp.neruppu.domain.transport.AlertTransport
-import org.havenapp.neruppu.domain.util.AlertMessageFormatter
+import org.havenapp.neruppu.domain.util.NtfyConfig
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -32,7 +32,9 @@ import javax.inject.Singleton
 @Singleton
 class NtfyAlertTransport @Inject constructor(
     private val apiClient: NtfyApiClient,
-    private val configStore: NtfyConfigStore
+    private val configStore: NtfyConfigStore,
+    private val quotaTracker: NtfyQuotaTracker,
+    private val activeSensors: NtfyActiveSensors
 ) : AlertTransport {
     override val isConfigured: Boolean get() = configStore.isComplete
 
@@ -46,7 +48,13 @@ class NtfyAlertTransport @Inject constructor(
                 }
                 return@runCatching
             }
-            val message = AlertMessageFormatter.format(payload)
+            val formatted = NtfyAlertFormatter.format(
+                payload = payload,
+                activeSensors = activeSensors.enabledLabels(),
+                recordingDetails = activeSensors.recordingDetails(),
+                mediaUploadEnabled = configStore.attachMedia,
+                cooldownSeconds = activeSensors.cooldownSeconds()
+            )
             if (payload is AlertPayload.MediaAlert && configStore.attachMedia) {
                 val file = File(payload.mediaFile.absolutePath)
                 val bytes = file.readBytes()
@@ -57,25 +65,36 @@ class NtfyAlertTransport @Inject constructor(
                 } else {
                     bytes
                 }
-                val attachmentResult = apiClient.publishAttachment(
-                    bytes = uploadBytes,
-                    mimeType = payload.mediaFile.mimeType,
-                    fileName = attachmentFileName(payload.mediaFile.mimeType),
-                    message = message
-                )
-                if (attachmentResult.isFailure) {
-                    if (BuildConfig.DEBUG) {
-                        Log.w(
-                            "NtfyAlertTransport",
-                            "Attachment upload failed, falling back to text alert",
-                            attachmentResult.exceptionOrNull()
-                        )
+                if (!quotaTracker.canUpload(uploadBytes.size.toLong())) {
+                    sendMediaQuotaFallback(formatted)
+                } else {
+                    val attachmentResult = apiClient.publishAttachment(
+                        bytes = uploadBytes,
+                        mimeType = payload.mediaFile.mimeType,
+                        fileName = attachmentFileName(payload.mediaFile.mimeType),
+                        message = formatted.body,
+                        title = formatted.title,
+                        priority = formatted.priority
+                    )
+                    if (attachmentResult.isFailure) {
+                        if (BuildConfig.DEBUG) {
+                            Log.w(
+                                "NtfyAlertTransport",
+                                "Attachment upload failed, falling back to text alert",
+                                attachmentResult.exceptionOrNull()
+                            )
+                        }
+                        sendMediaQuotaFallback(formatted)
+                    } else {
+                        quotaTracker.recordUpload(uploadBytes.size.toLong())
                     }
-                    val fallbackMessage = "$message\n\nAttachment upload failed - sent as text only"
-                    apiClient.publishText(fallbackMessage).getOrThrow()
                 }
             } else {
-                apiClient.publishText(message).getOrThrow()
+                apiClient.publishText(
+                    text = formatted.body,
+                    title = formatted.title,
+                    priority = formatted.priority
+                ).getOrThrow()
             }
             Unit
         }.onFailure {
@@ -86,6 +105,15 @@ class NtfyAlertTransport @Inject constructor(
     }
 
     override suspend fun testConnection(): Result<Unit> = apiClient.testConnection()
+
+    private suspend fun sendMediaQuotaFallback(formatted: NtfyFormattedAlert) {
+        val fallbackMessage = "${formatted.body}\n\n${NtfyConfig.MEDIA_QUOTA_FALLBACK}"
+        apiClient.publishText(
+            text = fallbackMessage,
+            title = formatted.title,
+            priority = formatted.priority
+        ).getOrThrow()
+    }
 
     private fun attachmentFileName(mimeType: String): String = when {
         mimeType.startsWith("image/png") -> "alert.png"
