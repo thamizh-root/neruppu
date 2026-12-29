@@ -112,7 +112,7 @@ fun IntegrationConfigPopup(
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 fields.forEach { field ->
                     IntegrationFieldInput(field)

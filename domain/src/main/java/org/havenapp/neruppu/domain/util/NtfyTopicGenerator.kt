@@ -21,20 +21,21 @@ import java.security.SecureRandom
 import java.util.Random
 
 /**
- * Generates a human-friendly ntfy topic made of "neruppu" followed by four random BIP-39 English words.
+ * Generates a human-friendly ntfy topic made of "NERUPPU_" followed by four random BIP-39 English words.
  */
 class NtfyTopicGenerator(
     private val random: Random = SecureRandom()
 ) {
     fun generate(): String = buildString {
-        append(TOPIC_PREFIX)
-        repeat(WORDS_PER_TOPIC) {
-            append('-').append(words[random.nextInt(words.size)])
+        append(TOPIC_PREFIX).append('_')
+        repeat(WORDS_PER_TOPIC) { index ->
+            if (index > 0) append('-')
+            append(words[random.nextInt(words.size)])
         }
     }
 
     private companion object {
-        const val TOPIC_PREFIX = "neruppu"
+        const val TOPIC_PREFIX = "NERUPPU"
         const val WORDS_PER_TOPIC = 4
 
         val words: List<String> by lazy {

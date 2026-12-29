@@ -104,12 +104,12 @@ class NtfySettingsViewModelTest {
     }
 
     @Test
-    fun `TC-NTFY-VM-03 generateTopic creates a valid neruppu-prefixed topic`() {
+    fun `TC-NTFY-VM-03 generateTopic creates a valid NERUPPU-prefixed topic`() {
         viewModel.generateTopic()
 
         val topic = viewModel.uiState.value.topic
-        assertEquals(5, topic.split("-").size)
-        assertTrue(topic.startsWith("neruppu-"))
+        assertTrue(topic.startsWith("NERUPPU_"))
+        assertEquals(4, topic.removePrefix("NERUPPU_").split("-").size)
         assertTrue(NtfyConfig.isValidTopic(topic))
     }
 
