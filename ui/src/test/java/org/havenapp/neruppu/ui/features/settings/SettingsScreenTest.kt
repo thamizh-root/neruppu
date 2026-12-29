@@ -29,6 +29,7 @@ import org.havenapp.neruppu.domain.model.AlertTarget
 import org.havenapp.neruppu.domain.repository.AlertTargetRepository
 import org.havenapp.neruppu.domain.repository.DeletePasswordRepository
 import org.havenapp.neruppu.domain.repository.MatrixConfigRepository
+import org.havenapp.neruppu.domain.repository.NtfyConfigRepository
 import org.havenapp.neruppu.domain.repository.TelegramConfigRepository
 import org.havenapp.neruppu.domain.transport.AlertTransport
 import org.junit.Rule
@@ -60,15 +61,18 @@ class SettingsScreenTest {
                     onSavePhotosToggle = {},
                     telegramViewModel = TelegramSettingsViewModel(
                         configRepository = FakeTelegramConfigRepository(),
-                        matrixConfigRepository = FakeMatrixConfigRepository(),
-                        alertTargetRepository = FakeAlertTargetRepository(),
                         alertTransport = FakeAlertTransport()
                     ),
                     matrixViewModel = MatrixSettingsViewModel(
                         configRepository = FakeMatrixConfigRepository(),
-                        telegramConfigRepository = FakeTelegramConfigRepository(),
-                        alertTargetRepository = FakeAlertTargetRepository(),
                         alertTransport = FakeAlertTransport()
+                    ),
+                    ntfyViewModel = NtfySettingsViewModel(
+                        configRepository = FakeNtfyConfigRepository(),
+                        alertTransport = FakeAlertTransport()
+                    ),
+                    integrationsViewModel = IntegrationsViewModel(
+                        alertTargetRepository = FakeAlertTargetRepository()
                     ),
                     deletePasswordViewModel = DeletePasswordSettingsViewModel(
                         deletePasswordRepository = FakeDeletePasswordRepository()
@@ -101,15 +105,18 @@ class SettingsScreenTest {
                     onSavePhotosToggle = {},
                     telegramViewModel = TelegramSettingsViewModel(
                         configRepository = FakeTelegramConfigRepository(),
-                        matrixConfigRepository = FakeMatrixConfigRepository(),
-                        alertTargetRepository = FakeAlertTargetRepository(),
                         alertTransport = FakeAlertTransport()
                     ),
                     matrixViewModel = MatrixSettingsViewModel(
                         configRepository = FakeMatrixConfigRepository(),
-                        telegramConfigRepository = FakeTelegramConfigRepository(),
-                        alertTargetRepository = FakeAlertTargetRepository(),
                         alertTransport = FakeAlertTransport()
+                    ),
+                    ntfyViewModel = NtfySettingsViewModel(
+                        configRepository = FakeNtfyConfigRepository(),
+                        alertTransport = FakeAlertTransport()
+                    ),
+                    integrationsViewModel = IntegrationsViewModel(
+                        alertTargetRepository = FakeAlertTargetRepository()
                     ),
                     deletePasswordViewModel = DeletePasswordSettingsViewModel(
                         deletePasswordRepository = FakeDeletePasswordRepository()
@@ -137,6 +144,15 @@ private class FakeMatrixConfigRepository : MatrixConfigRepository {
     override fun clear() {}
 }
 
+private class FakeNtfyConfigRepository : NtfyConfigRepository {
+    override var serverUrl: String = "https://ntfy.sh"
+    override var topic: String = ""
+    override var accessToken: String = ""
+    override var attachMedia: Boolean = false
+    override val isComplete: Boolean = false
+    override fun clear() {}
+}
+
 private class FakeAlertTargetRepository : AlertTargetRepository {
     override val activeTarget: AlertTarget = AlertTarget.NONE
     override fun setActiveTarget(target: AlertTarget) {}
@@ -145,6 +161,7 @@ private class FakeAlertTargetRepository : AlertTargetRepository {
 
 private class FakeAlertTransport : AlertTransport {
     override val isConfigured: Boolean = true
+    override val attachesMedia: Boolean = true
     override suspend fun send(payload: org.havenapp.neruppu.domain.model.AlertPayload): Result<Unit> = Result.success(Unit)
     override suspend fun testConnection(): Result<Unit> = Result.success(Unit)
 }

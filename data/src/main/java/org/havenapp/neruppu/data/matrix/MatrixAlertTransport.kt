@@ -17,16 +17,14 @@
 
 package org.havenapp.neruppu.data.matrix
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.util.Log
 import org.havenapp.neruppu.data.BuildConfig
+import org.havenapp.neruppu.data.util.JpegCompressor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.havenapp.neruppu.domain.model.AlertPayload
 import org.havenapp.neruppu.domain.transport.AlertTransport
 import org.havenapp.neruppu.domain.util.AlertMessageFormatter
-import java.io.ByteArrayOutputStream
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -38,6 +36,7 @@ class MatrixAlertTransport @Inject constructor(
 ) : AlertTransport {
 
     override val isConfigured: Boolean get() = configStore.isComplete
+    override val attachesMedia: Boolean get() = true
 
     override suspend fun send(payload: AlertPayload): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
@@ -93,7 +92,7 @@ class MatrixAlertTransport @Inject constructor(
                         if (BuildConfig.DEBUG) {
                             Log.d("MatrixAlertTransport", "Compressing image (${bytes.size} bytes)...")
                         }
-                        compressJpeg(bytes, targetKb = 800)
+                        JpegCompressor.compressJpeg(bytes, targetKb = 800)
                     } else bytes
 
                     val fileName = file.absolutePath.substringAfterLast("/")
@@ -133,29 +132,4 @@ class MatrixAlertTransport @Inject constructor(
 
     override suspend fun testConnection(): Result<Unit> = apiClient.testConnection()
 
-    private fun compressJpeg(bytes: ByteArray, targetKb: Int): ByteArray {
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return bytes
-        var scaled: Bitmap? = null
-        return try {
-            scaled = if (bitmap.width > 1280) {
-                Bitmap.createScaledBitmap(bitmap, 1280,
-                    (1280f * bitmap.height / bitmap.width).toInt(), true)
-            } else null
-
-            val targetBitmap = scaled ?: bitmap
-
-            ByteArrayOutputStream().also { out ->
-                var quality = 85
-                do {
-                    out.reset()
-                    targetBitmap.compress(Bitmap.CompressFormat.JPEG, quality, out)
-                    quality -= 10
-                    if (out.size() <= targetKb * 1024) break
-                } while (quality > 20)
-            }.toByteArray()
-        } finally {
-            scaled?.recycle()
-            bitmap.recycle()
-        }
-    }
 }

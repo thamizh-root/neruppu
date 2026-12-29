@@ -47,11 +47,11 @@ class TelegramConfigStore @Inject constructor(
 
     override var botToken: String
         get() = prefs.getString(KEY_BOT_TOKEN, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_BOT_TOKEN, value).apply()
+        set(value) = prefs.edit().putString(KEY_BOT_TOKEN, value.trim()).apply()
 
     override var chatId: String
         get() = prefs.getString(KEY_CHAT_ID, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_CHAT_ID, value).apply()
+        set(value) = prefs.edit().putString(KEY_CHAT_ID, value.trim()).apply()
 
     override val isComplete: Boolean
         get() {

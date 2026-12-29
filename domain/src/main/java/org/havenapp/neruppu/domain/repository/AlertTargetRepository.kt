@@ -17,10 +17,13 @@
 
 package org.havenapp.neruppu.domain.repository
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import org.havenapp.neruppu.domain.model.AlertTarget
 
 interface AlertTargetRepository {
     val activeTarget: AlertTarget
+    val activeTargetFlow: Flow<AlertTarget> get() = flowOf(activeTarget)
     fun setActiveTarget(target: AlertTarget)
     fun clearActiveTarget()
 }

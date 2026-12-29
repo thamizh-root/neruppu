@@ -45,6 +45,7 @@ class MediaUploadRepositoryTest {
     private lateinit var alertTargetRepository: AlertTargetRepository
     private lateinit var telegramTransport: AlertTransport
     private lateinit var matrixTransport: AlertTransport
+    private lateinit var ntfyTransport: AlertTransport
     private lateinit var mediaUploadRepository: MediaUploadRepository
 
     private lateinit var testFile: File
@@ -55,12 +56,14 @@ class MediaUploadRepositoryTest {
         alertTargetRepository = mockk(relaxed = true)
         telegramTransport = mockk()
         matrixTransport = mockk()
+        ntfyTransport = mockk()
         mediaUploadRepository = MediaUploadRepositoryImpl(
             context = mockk(),
             sensorRepository = sensorRepository,
             alertTargetRepository = alertTargetRepository,
             telegramTransport = telegramTransport,
-            matrixTransport = matrixTransport
+            matrixTransport = matrixTransport,
+            ntfyTransport = ntfyTransport
         )
         testFile = tempFolder.newFile("test.jpg")
         testFile.writeBytes(byteArrayOf(1, 2, 3))
@@ -232,5 +235,94 @@ class MediaUploadRepositoryTest {
         ) }
         assertFalse(imageFile.exists())
         assertFalse(audioFile.exists())
+    }
+
+    @Test
+    fun `TC-MUP-07 ntfy text-only mode sends one text alert and keeps local media`() = runBlocking {
+        val event = Event(
+            id = 1L,
+            sensorType = SensorType.CAMERA_MOTION,
+            description = "Motion detected",
+            mediaUri = testFile.absolutePath,
+            uploadStatus = UploadStatus.PENDING
+        )
+        every { alertTargetRepository.activeTarget } returns AlertTarget.NTFY
+        coEvery { sensorRepository.getPendingUploadEvents(any()) } returns listOf(event)
+        every { ntfyTransport.attachesMedia } returns false
+        val payloadSlot = slot<AlertPayload>()
+        coEvery { ntfyTransport.send(capture(payloadSlot)) } returns Result.success(Unit)
+        coEvery { sensorRepository.updateEventUploadStatus(any(), any(), any(), any(), any()) } just Runs
+
+        val result = mediaUploadRepository.uploadPendingEvents()
+
+        assertTrue(result)
+        assertTrue(payloadSlot.captured is AlertPayload.TextAlert)
+        assertTrue(testFile.exists())
+        coVerify(exactly = 1) { ntfyTransport.send(any()) }
+        coVerify { sensorRepository.updateEventUploadStatus(
+            eventId = 1L,
+            status = UploadStatus.UPLOADED,
+            target = "NTFY",
+            uploadedAt = any(),
+            failureReason = null
+        ) }
+    }
+
+    @Test
+    fun `TC-MUP-08 ntfy media mode sends media alert and preserves local media`() = runBlocking {
+        val event = Event(
+            id = 2L,
+            sensorType = SensorType.CAMERA_MOTION,
+            description = "Motion detected",
+            mediaUri = testFile.absolutePath,
+            uploadStatus = UploadStatus.PENDING
+        )
+        every { alertTargetRepository.activeTarget } returns AlertTarget.NTFY
+        coEvery { sensorRepository.getPendingUploadEvents(any()) } returns listOf(event)
+        every { ntfyTransport.attachesMedia } returns true
+        val payloadSlot = slot<AlertPayload>()
+        coEvery { ntfyTransport.send(capture(payloadSlot)) } returns Result.success(Unit)
+        coEvery { sensorRepository.updateEventUploadStatus(any(), any(), any(), any(), any()) } just Runs
+
+        val result = mediaUploadRepository.uploadPendingEvents()
+
+        assertTrue(result)
+        assertTrue(payloadSlot.captured is AlertPayload.MediaAlert)
+        assertTrue(testFile.exists())
+        coVerify { sensorRepository.updateEventUploadStatus(
+            eventId = 2L,
+            status = UploadStatus.UPLOADED,
+            target = "NTFY",
+            uploadedAt = any(),
+            failureReason = null
+        ) }
+    }
+
+    @Test
+    fun `TC-MUP-09 ntfy failure marks event failed and keeps local media`() = runBlocking {
+        val event = Event(
+            id = 3L,
+            sensorType = SensorType.CAMERA_MOTION,
+            description = "Motion detected",
+            mediaUri = testFile.absolutePath,
+            uploadStatus = UploadStatus.PENDING
+        )
+        every { alertTargetRepository.activeTarget } returns AlertTarget.NTFY
+        coEvery { sensorRepository.getPendingUploadEvents(any()) } returns listOf(event)
+        every { ntfyTransport.attachesMedia } returns false
+        coEvery { ntfyTransport.send(any()) } returns Result.failure(RuntimeException("HTTP 500"))
+        coEvery { sensorRepository.updateEventUploadStatus(any(), any(), any(), any(), any()) } just Runs
+
+        val result = mediaUploadRepository.uploadPendingEvents()
+
+        assertFalse(result)
+        assertTrue(testFile.exists())
+        coVerify { sensorRepository.updateEventUploadStatus(
+            eventId = 3L,
+            status = UploadStatus.FAILED,
+            target = "NTFY",
+            uploadedAt = null,
+            failureReason = "Text upload failed: HTTP 500"
+        ) }
     }
 }
