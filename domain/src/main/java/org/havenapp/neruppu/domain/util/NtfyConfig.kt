@@ -30,7 +30,7 @@ object NtfyConfig {
     const val PRIORITY_HIGH = "high"
     const val SERVER_LIMITS_HELP = "ntfy.sh limits: 250 messages/day, 2 MB/file, 20 MB/3 h per topic or IP. ntfy.sh only, not self-hosted servers; a free account tracks your limits."
     const val MEDIA_QUOTA_FALLBACK = "Media not uploaded: ntfy.sh quota may be exceeded (max 250 messages/day, 2 MB per file, 20 MB per 3 hours per account or IP). These limits apply only to ntfy.sh, not to self-hosted servers."
-    const val TOKEN_HELP = "Optional — only needed for private topics on an ntfy account."
+    const val TOKEN_HELP = "Optional. Only needed for private topics on an ntfy account."
     const val TOPIC_HELP = "Use a hard-to-guess topic. Anyone who knows it can read your alerts; tap Generate to create a random one."
     const val MEDIA_WARNING = "No end-to-end encryption: the ntfy server administrator and anyone who knows the topic can read alerts and attachments."
 
