@@ -31,6 +31,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.os.Process
 import android.util.Log
+import androidx.camera.core.Preview
 import org.havenapp.neruppu.BuildConfig
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.Lifecycle
@@ -48,6 +49,7 @@ import org.havenapp.neruppu.data.audio.AudioRecorder
 import org.havenapp.neruppu.data.camera.CameraManager
 import org.havenapp.neruppu.data.sensors.*
 import org.havenapp.neruppu.domain.model.Event
+import org.havenapp.neruppu.domain.model.CameraLensOption
 import org.havenapp.neruppu.domain.model.SensorType
 import org.havenapp.neruppu.domain.model.SensorEvent
 import org.havenapp.neruppu.domain.model.AlertTarget
@@ -129,7 +131,7 @@ class MonitoringService : LifecycleService() {
         prefChangeJob = serviceScope.launch {
             delay(500) // debounce
             when (key) {
-                "motion_sensitivity", "use_front_camera" -> {
+                "motion_sensitivity", "use_front_camera", "camera_lens_mode" -> {
                     Log.d("MonitoringService", "Prefs changed ($key), re-binding camera...")
                     updatePrefValues()
                     startMonitoring()
@@ -147,12 +149,17 @@ class MonitoringService : LifecycleService() {
     private var sensitivityPref = 15f
     private var useFrontCameraPref = false
     private var audioThresholdPref = 200f
+    private var lensModePref = CameraLensOption.MODE_AUTO
 
     private fun updatePrefValues() {
         val prefs = getSharedPreferences("neruppu_prefs", MODE_PRIVATE)
         savePhotosPref = prefs.getBoolean("save_photos", true)
         sensitivityPref = prefs.getFloat("motion_sensitivity", 15f)
-        useFrontCameraPref = prefs.getBoolean("use_front_camera", false)
+        val legacyFront = prefs.getBoolean("use_front_camera", false)
+        lensModePref = prefs.getString("camera_lens_mode", null)
+            ?: if (legacyFront) CameraLensOption.MODE_FRONT else CameraLensOption.MODE_AUTO
+        useFrontCameraPref = lensModePref == CameraLensOption.MODE_FRONT
+        cameraManager.setLensPreference(lensModePref)
         audioThresholdPref = prefs.getFloat("audio_threshold", 200f)
     }
 
@@ -287,6 +294,19 @@ class MonitoringService : LifecycleService() {
         }
     }
 
+    fun setCameraPreviewProvider(provider: Preview.SurfaceProvider?) {
+        cameraManager.setPreviewSurfaceProvider(provider)
+        if (provider != null) {
+            _uiActive.value = true
+            startMonitoring()
+        } else if (_isMonitoring.value) {
+            startMonitoring()
+        } else {
+            _uiActive.value = false
+            startMonitoringIfNeeded()
+        }
+    }
+
     private val _uiActive = MutableStateFlow(false)
     fun setUiActive(active: Boolean) {
         _uiActive.value = active
@@ -371,6 +391,7 @@ class MonitoringService : LifecycleService() {
         
 // Always bind camera if we are either Monitoring OR UI is active
         if (_isMonitoring.value || _uiActive.value) {
+            cameraManager.setLensPreference(lensModePref)
             cameraManager.bindCamera(
                 lifecycleOwner = this,
                 useFrontCamera = useFrontCameraPref,

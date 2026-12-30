@@ -50,6 +50,8 @@ import org.havenapp.neruppu.core.ui.theme.NeruppuOrange
 import org.havenapp.neruppu.core.ui.theme.NeruppuTheme
 import org.havenapp.neruppu.core.ui.theme.TextPrimary
 import org.havenapp.neruppu.core.ui.theme.TextSecondary
+import org.havenapp.neruppu.data.camera.CameraManager
+import org.havenapp.neruppu.domain.model.CameraLensOption
 import org.havenapp.neruppu.service.MonitoringService
 import org.havenapp.neruppu.ui.features.dashboard.DashboardScreen
 import org.havenapp.neruppu.ui.features.logs.LogsScreen
@@ -57,9 +59,13 @@ import org.havenapp.neruppu.ui.features.logs.LogsViewModel
 import org.havenapp.neruppu.ui.features.permission.PermissionScreen
 import org.havenapp.neruppu.ui.features.settings.SettingsScreen
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    @Inject
+    lateinit var cameraManager: CameraManager
 
     private val monitoringService = mutableStateOf<MonitoringService?>(null)
     private var isBound = false
@@ -194,7 +200,17 @@ class MainActivity : ComponentActivity() {
         var soundThreshold by remember { mutableStateOf(prefs.getFloat("sound_threshold", 0.6f)) }
         var pushAlerts by remember { mutableStateOf(prefs.getBoolean("push_alerts", true)) }
         var savePhotos by remember { mutableStateOf(prefs.getBoolean("save_photos", true)) }
-        var useFrontCamera by remember { mutableStateOf(prefs.getBoolean("use_front_camera", false)) }
+        var cameraLensMode by remember {
+            val legacyFront = prefs.getBoolean("use_front_camera", false)
+            mutableStateOf(
+                prefs.getString("camera_lens_mode", null)
+                    ?: if (legacyFront) CameraLensOption.MODE_FRONT else CameraLensOption.MODE_AUTO
+            )
+        }
+        val cameraLensOptions = remember { cameraManager.availableLensOptions() }
+        val cameraLensLabel = cameraLensOptions.firstOrNull { it.mode == cameraLensMode }?.label
+            ?: "Rear — Auto (widest available)"
+        var useFrontCamera by remember { mutableStateOf(cameraLensMode == CameraLensOption.MODE_FRONT) }
 
         Scaffold(
             bottomBar = {
@@ -278,7 +294,11 @@ class MainActivity : ComponentActivity() {
                                     },
                                 useFrontCamera = useFrontCamera,
                                 sessionStartTime = sessionStartTime,
-                                lastGuardedTime = lastGuardedTime
+                                lastGuardedTime = lastGuardedTime,
+                                cameraLensLabel = cameraLensLabel,
+                                onCameraPreviewProviderChanged = { provider ->
+                                    monitoringService.value?.setCameraPreviewProvider(provider)
+                                }
                             )
 
                             val lifecycleOwner = LocalLifecycleOwner.current
@@ -336,6 +356,13 @@ class MainActivity : ComponentActivity() {
                             onSavePhotosToggle = {
                                 savePhotos = it
                                 prefs.edit().putBoolean("save_photos", it).apply()
+                            },
+                            cameraLensOptions = cameraLensOptions,
+                            cameraLensMode = cameraLensMode,
+                            onCameraLensModeChange = {
+                                cameraLensMode = it
+                                useFrontCamera = it == CameraLensOption.MODE_FRONT
+                                prefs.edit().putString("camera_lens_mode", it).apply()
                             }
                         )
                     }
