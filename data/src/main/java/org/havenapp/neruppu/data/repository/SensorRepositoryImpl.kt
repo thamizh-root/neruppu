@@ -32,6 +32,7 @@ import org.havenapp.neruppu.data.BuildConfig
 import org.havenapp.neruppu.data.local.dao.EventDao
 import org.havenapp.neruppu.data.local.entity.toDomain
 import org.havenapp.neruppu.data.local.entity.toEntity
+import org.havenapp.neruppu.domain.model.AlertTarget
 import org.havenapp.neruppu.domain.model.Event
 import org.havenapp.neruppu.domain.model.UploadStatus
 import org.havenapp.neruppu.domain.repository.SensorRepository
@@ -52,6 +53,11 @@ class SensorRepositoryImpl(
             pagingData.map { it.toDomain() }
         }
     }
+
+    override fun observeLatestUploadError(target: AlertTarget): Flow<String?> =
+        eventDao.observeLatestUploadOutcome(target.name).map { entity ->
+            entity?.takeIf { it.uploadStatus == UploadStatus.FAILED }?.failureReason
+        }
 
     override suspend fun saveEvent(event: Event): Long {
         val id = eventDao.insertEvent(event.toEntity())

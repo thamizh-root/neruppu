@@ -25,11 +25,13 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.coEvery
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import org.havenapp.neruppu.domain.model.AlertTarget
 import org.havenapp.neruppu.domain.repository.AlertTargetRepository
 import org.havenapp.neruppu.domain.repository.DeletePasswordRepository
 import org.havenapp.neruppu.domain.repository.MatrixConfigRepository
 import org.havenapp.neruppu.domain.repository.NtfyConfigRepository
+import org.havenapp.neruppu.domain.repository.SensorRepository
 import org.havenapp.neruppu.domain.repository.TelegramConfigRepository
 import org.havenapp.neruppu.domain.transport.AlertTransport
 import org.junit.Rule
@@ -73,7 +75,10 @@ class SettingsScreenTest {
                         alertTransport = FakeAlertTransport()
                     ),
                     integrationsViewModel = IntegrationsViewModel(
-                        alertTargetRepository = FakeAlertTargetRepository()
+                        alertTargetRepository = FakeAlertTargetRepository(),
+                        sensorRepository = mockk<SensorRepository>(relaxed = true).also { repo ->
+                            every { repo.observeLatestUploadError(any()) } returns flowOf(null)
+                        }
                     ),
                     deletePasswordViewModel = DeletePasswordSettingsViewModel(
                         deletePasswordRepository = FakeDeletePasswordRepository()
@@ -118,7 +123,10 @@ class SettingsScreenTest {
                         alertTransport = FakeAlertTransport()
                     ),
                     integrationsViewModel = IntegrationsViewModel(
-                        alertTargetRepository = FakeAlertTargetRepository()
+                        alertTargetRepository = FakeAlertTargetRepository(),
+                        sensorRepository = mockk<SensorRepository>(relaxed = true).also { repo ->
+                            every { repo.observeLatestUploadError(any()) } returns flowOf(null)
+                        }
                     ),
                     deletePasswordViewModel = DeletePasswordSettingsViewModel(
                         deletePasswordRepository = FakeDeletePasswordRepository()

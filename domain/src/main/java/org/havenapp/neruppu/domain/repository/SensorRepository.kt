@@ -19,6 +19,7 @@ package org.havenapp.neruppu.domain.repository
 
 import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
+import org.havenapp.neruppu.domain.model.AlertTarget
 import org.havenapp.neruppu.domain.model.Event
 import org.havenapp.neruppu.domain.model.UploadStatus
 
@@ -30,4 +31,5 @@ interface SensorRepository {
     suspend fun clearEvents(deleteFiles: Boolean = false)
     suspend fun getPendingUploadEvents(limit: Int = 50): List<Event>
     suspend fun getLastEventTimestamp(): Long?
+    fun observeLatestUploadError(target: AlertTarget): Flow<String?>
 }

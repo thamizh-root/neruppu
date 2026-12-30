@@ -22,14 +22,18 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import org.havenapp.neruppu.domain.model.AlertTarget
 import org.havenapp.neruppu.domain.repository.AlertTargetRepository
+import org.havenapp.neruppu.domain.repository.SensorRepository
 import javax.inject.Inject
 
 @HiltViewModel
 class IntegrationsViewModel @Inject constructor(
-    private val alertTargetRepository: AlertTargetRepository
+    private val alertTargetRepository: AlertTargetRepository,
+    private val sensorRepository: SensorRepository
 ) : ViewModel() {
     val activeTarget: StateFlow<AlertTarget> = alertTargetRepository.activeTargetFlow
         .stateIn(
@@ -37,6 +41,18 @@ class IntegrationsViewModel @Inject constructor(
             started = SharingStarted.Eagerly,
             initialValue = alertTargetRepository.activeTarget
         )
+
+    val uploadErrors: StateFlow<Map<AlertTarget, String?>> = combine(
+        AlertTarget.values()
+            .filter { it != AlertTarget.NONE }
+            .map { target ->
+                sensorRepository.observeLatestUploadError(target).map { error -> target to error }
+            }
+    ) { pairs -> pairs.toMap() }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = emptyMap()
+    )
 
     fun setIntegrationActive(target: AlertTarget, active: Boolean) {
         if (active) {
