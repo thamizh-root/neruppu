@@ -437,7 +437,7 @@ class MonitoringService : LifecycleService() {
                     if (hadWifi && _isMonitoring.value && wifiEnabledPref) {
                         Log.i("MonitoringService", "Wi-Fi connection lost")
                         serviceScope.launch {
-                            handleEvent(SensorType.WIFI, "Wi-Fi connection lost")
+                            handleEvent(SensorType.WIFI, "Wi-Fi connection lost", bypassCooldown = true)
                         }
                     }
                 }
@@ -469,7 +469,7 @@ class MonitoringService : LifecycleService() {
                     ) {
                         Log.i("MonitoringService", "Charger disconnected")
                         serviceScope.launch {
-                            handleEvent(SensorType.POWER, "Charger disconnected")
+                            handleEvent(SensorType.POWER, "Charger disconnected", bypassCooldown = true)
                         }
                     }
                 }
@@ -953,7 +953,7 @@ class MonitoringService : LifecycleService() {
         val now = System.currentTimeMillis()
 
         // Global cooldown across all sensors; suppressed detections create no event, media or alert.
-        // Battery, heartbeat and start/stop alerts are still delivered during a cooldown.
+        // Battery, heartbeat, Wi-Fi, charger and start/stop alerts are still delivered during a cooldown.
         if (!bypassCooldown) {
             if (!alertCooldownGate.tryAcquire(now, cooldownSecondsPref * 1000L)) {
                 Log.d("MonitoringService", "Event suppressed by global cooldown: $type")
