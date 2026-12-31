@@ -302,13 +302,18 @@ fun SettingsScreen(
                         .padding(12.dp)
                 ) {
                     Text(
-                        text = "Alert cooldown",
+                        text = "Notification interval",
                         color = TextPrimary,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium
                     )
                     Text(
-                        text = "${cooldownLabel(alertCooldownSeconds)} between alerts, all sensors combined",
+                        text = "Only send notifications at configured interval",
+                        color = TextSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        text = "${cooldownLabel(alertCooldownSeconds)} between notifications · all sensors combined",
                         color = TextSecondary,
                         style = MaterialTheme.typography.bodySmall
                     )

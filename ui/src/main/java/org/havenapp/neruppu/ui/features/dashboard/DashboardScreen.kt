@@ -324,13 +324,13 @@ fun ShieldHero(
                 val sourceLabel = cooldownSourceLabel(cooldownSource)
                 Column {
                     Text(
-                        text = if (sourceLabel != null) "Cooldown active · $sourceLabel" else "Cooldown active",
+                        text = if (sourceLabel != null) "Notifications paused · $sourceLabel" else "Notifications paused",
                         color = NeruppuAmber,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "Next alert possible in $cooldownRemainingSeconds s",
+                        text = "Next notification possible in $cooldownRemainingSeconds s",
                         color = TextSecondary,
                         style = MaterialTheme.typography.labelSmall
                     )
