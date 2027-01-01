@@ -43,12 +43,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.havenapp.neruppu.core.ui.theme.*
+import org.havenapp.neruppu.domain.model.SensorCapabilities
+import org.havenapp.neruppu.domain.util.SensorSensitivity
 import org.havenapp.neruppu.ui.R
 import org.havenapp.neruppu.ui.components.BigButton
 import org.havenapp.neruppu.ui.components.SensorCard
+import kotlin.math.roundToInt
 
-private const val MOTION_THRESHOLD_LOW = 20.0
-private const val MOTION_THRESHOLD_MEDIUM = 50.0
 private const val AUDIO_MAX_RMS = 500f
 private const val LIGHT_MAX_LUX = 1000f
 private const val MS_PER_SECOND = 1000L
@@ -61,13 +62,27 @@ fun DashboardScreen(
     motionLevel: Double,
     audioLevel: Float,
     lightLevel: Float,
-    accelerometerStable: Boolean,
+    lightDeltaLux: Float = 0f,
+    lightThresholdLux: Float = SensorSensitivity.MIN_LIGHT_CHANGE_LUX,
+    accelerometerRatio: Float = 0f,
+    accelerometerThresholdReached: Boolean = false,
     onToggleMonitoring: () -> Unit,
     sessionStartTime: Long = 0L,
     lastGuardedTime: Long = 0L,
     // Camera integration
-    useFrontCamera: Boolean = false
+    useFrontCamera: Boolean = false,
+    motionThresholdPercent: Float = 15f,
+    audioThresholdRms: Float = 200f,
+    capabilities: SensorCapabilities = SensorCapabilities(),
+    motionEnabled: Boolean = true,
+    soundEnabled: Boolean = true,
+    lightEnabled: Boolean = true
 ) {
+    val showMotion = capabilities.hasCamera && motionEnabled
+    val showAudio = capabilities.hasMicrophone && soundEnabled
+    val showLight = capabilities.hasLight && lightEnabled
+    val showAccelerometer = capabilities.hasAccelerometer
+    val lightRatio = if (lightThresholdLux > 0f) lightDeltaLux / lightThresholdLux else 0f
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -85,7 +100,7 @@ fun DashboardScreen(
 
             Column(
                 modifier = Modifier
-                    .padding(12.dp)
+                    .padding(horizontal = 12.dp, vertical = if (isMonitoring) 6.dp else 12.dp)
                     .weight(1f)
             ) {
                 if (isMonitoring) {
@@ -99,27 +114,48 @@ fun DashboardScreen(
                             color = TextSecondary,
                             style = MaterialTheme.typography.labelMedium,
                             letterSpacing = 1.2.sp,
-                            modifier = Modifier.padding(bottom = 12.dp)
+                            modifier = Modifier.padding(bottom = 8.dp)
                         )
                         
-                        PixelPerfectDashboard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(120.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .border(0.5.dp, BorderTertiary, RoundedCornerShape(12.dp)),
-                            motionLevel = motionLevel.toFloat(),
-                            audioLevel = (audioLevel / AUDIO_MAX_RMS).coerceIn(0f, 1f),
-                            lightLevel = (lightLevel / LIGHT_MAX_LUX).coerceIn(0f, 1f)
-                        )
+                        val audioChartMax = maxOf(AUDIO_MAX_RMS, audioThresholdRms * 1.2f)
+                        if (showMotion || showAudio || showLight || showAccelerometer) {
+                            PixelPerfectDashboard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(if (showAccelerometer) 140.dp else 112.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .border(0.5.dp, BorderTertiary, RoundedCornerShape(12.dp)),
+                                motionLevel = motionLevel.toFloat(),
+                                audioLevel = (audioLevel / audioChartMax).coerceIn(0f, 1f),
+                                lightLevel = (lightRatio / 2f).coerceIn(0f, 1f),
+                                accelerometerLevel = (accelerometerRatio / 2f).coerceIn(0f, 1f),
+                                showMotion = showMotion,
+                                showAudio = showAudio,
+                                showLight = showLight,
+                                showAccelerometer = showAccelerometer,
+                                motionThresholdFraction = (motionThresholdPercent / 100f).coerceIn(0f, 1f),
+                                audioThresholdFraction = (audioThresholdRms / audioChartMax).coerceIn(0f, 1f),
+                                lightThresholdFraction = 0.5f,
+                                accelerometerThresholdFraction = 0.5f
+                            )
+                        }
                         
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
 
                         SensorGrid(
                             motionLevel = motionLevel,
                             audioLevel = audioLevel,
                             lightLevel = lightLevel,
-                            accelerometerStable = accelerometerStable
+                            lightDeltaLux = lightDeltaLux,
+                            lightThresholdLux = lightThresholdLux,
+                            accelerometerRatio = accelerometerRatio,
+                            accelerometerThresholdReached = accelerometerThresholdReached,
+                            motionThresholdPercent = motionThresholdPercent,
+                            audioThresholdRms = audioThresholdRms,
+                            capabilities = capabilities,
+                            motionEnabled = motionEnabled,
+                            soundEnabled = soundEnabled,
+                            lightEnabled = lightEnabled
                         )
                     }
                 } else {
@@ -151,7 +187,7 @@ fun DashboardTopbar() {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -195,6 +231,11 @@ fun ShieldHero(isMonitoring: Boolean, sessionStartTime: Long, lastGuardedTime: L
         label = "pulseAlpha"
     )
 
+    val compact = isMonitoring
+    val pulseSize = if (compact) 76.dp else 108.dp
+    val shieldSize = if (compact) 56.dp else 80.dp
+    val shieldIconSize = if (compact) 28.dp else 40.dp
+
     val currentTime = System.currentTimeMillis()
     val timeText = when {
         isMonitoring && sessionStartTime > 0 -> {
@@ -216,7 +257,7 @@ fun ShieldHero(isMonitoring: Boolean, sessionStartTime: Long, lastGuardedTime: L
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 20.dp, bottom = 14.dp),
+            .padding(top = if (compact) 8.dp else 20.dp, bottom = if (compact) 8.dp else 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -224,7 +265,7 @@ fun ShieldHero(isMonitoring: Boolean, sessionStartTime: Long, lastGuardedTime: L
             if (isMonitoring) {
                 Box(
                     modifier = Modifier
-                        .size(108.dp)
+                        .size(pulseSize)
                         .border(1.dp, NeruppuOrange.copy(alpha = 0.18f * pulseAlpha), CircleShape)
                 )
             }
@@ -232,7 +273,7 @@ fun ShieldHero(isMonitoring: Boolean, sessionStartTime: Long, lastGuardedTime: L
             // Shield Ring
             Box(
                 modifier = Modifier
-                    .size(80.dp)
+                    .size(shieldSize)
                     .border(3.dp, if (isMonitoring) NeruppuOrange else IdleBorder, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
@@ -240,24 +281,24 @@ fun ShieldHero(isMonitoring: Boolean, sessionStartTime: Long, lastGuardedTime: L
                     painter = painterResource(id = R.drawable.neruppu_brand_logo),
                     contentDescription = null,
                     tint = if (isMonitoring) NeruppuOrange else IdleIcon,
-                    modifier = Modifier.size(40.dp)
+                    modifier = Modifier.size(shieldIconSize)
                 )
             }
         }
         
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(if (compact) 6.dp else 12.dp))
         Text(stringResource(R.string.dashboard_device_is), color = TextTertiary, style = MaterialTheme.typography.bodyMedium)
         Text(
             if (isMonitoring) stringResource(R.string.dashboard_guarding) else stringResource(R.string.dashboard_idle),
             color = if (isMonitoring) BackgroundPrimary else TextSecondary,
-            style = MaterialTheme.typography.titleLarge,
+            style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Medium
         )
         Text(
             timeText,
             color = TextSecondary,
             style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(bottom = 16.dp)
+            modifier = Modifier.padding(bottom = if (compact) 8.dp else 16.dp)
         )
 
         Row(
@@ -271,7 +312,7 @@ fun ShieldHero(isMonitoring: Boolean, sessionStartTime: Long, lastGuardedTime: L
                     if (isMonitoring) NeruppuGreen.copy(alpha = 0.3f) else BorderTertiary,
                     CircleShape
                 )
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = if (compact) 4.dp else 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -294,47 +335,113 @@ fun SensorGrid(
     motionLevel: Double,
     audioLevel: Float,
     lightLevel: Float,
-    accelerometerStable: Boolean
+    lightDeltaLux: Float = 0f,
+    lightThresholdLux: Float = SensorSensitivity.MIN_LIGHT_CHANGE_LUX,
+    accelerometerRatio: Float = 0f,
+    accelerometerThresholdReached: Boolean = false,
+    motionThresholdPercent: Float = 15f,
+    audioThresholdRms: Float = 200f,
+    capabilities: SensorCapabilities = SensorCapabilities(),
+    motionEnabled: Boolean = true,
+    soundEnabled: Boolean = true,
+    lightEnabled: Boolean = true
 ) {
-    Column {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SensorCard(
-                icon = Icons.Default.CameraAlt,
-                name = "Motion",
-                value = if (motionLevel < MOTION_THRESHOLD_LOW) "Low" else if (motionLevel < MOTION_THRESHOLD_MEDIUM) "Medium" else "High",
-                progress = (motionLevel / 100).toFloat().coerceIn(0f, 1f),
-                color = NeruppuOrange,
-                modifier = Modifier.weight(1f)
-            )
-            SensorCard(
-                icon = Icons.Default.Mic,
-                name = "Sound",
-                value = "${audioLevel.toInt()} RMS",
-                progress = (audioLevel / AUDIO_MAX_RMS).coerceIn(0f, 1f),
-                color = NeruppuBlue,
-                modifier = Modifier.weight(1f)
+    val showMotion = capabilities.hasCamera && motionEnabled
+    val showAudio = capabilities.hasMicrophone && soundEnabled
+    val showLight = capabilities.hasLight && lightEnabled
+    val motionRatio = if (motionThresholdPercent > 0f) motionLevel.toFloat() / motionThresholdPercent else 0f
+    val audioRatio = if (audioThresholdRms > 0f) audioLevel / audioThresholdRms else 0f
+    val lightRatio = if (lightThresholdLux > 0f) lightDeltaLux / lightThresholdLux else 0f
+
+    val cards = buildList {
+        if (capabilities.hasCamera && motionEnabled) {
+            add(
+                SensorCardModel(
+                    icon = Icons.Default.CameraAlt,
+                    name = "Motion",
+                    value = thresholdValueText(motionRatio),
+                    progress = (motionRatio / 2f).coerceIn(0f, 1f),
+                    color = NeruppuOrange,
+                    thresholdFraction = 0.5f
+                )
             )
         }
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SensorCard(
-                icon = Icons.Default.WbSunny,
-                name = "Luminosity",
-                value = "${lightLevel.toInt()} lx",
-                progress = (lightLevel / LIGHT_MAX_LUX).coerceIn(0f, 1f),
-                color = NeruppuAmber,
-                modifier = Modifier.weight(1f)
+        if (capabilities.hasMicrophone && soundEnabled) {
+            add(
+                SensorCardModel(
+                    icon = Icons.Default.Mic,
+                    name = "Sound",
+                    value = thresholdValueText(audioRatio),
+                    progress = (audioRatio / 2f).coerceIn(0f, 1f),
+                    color = NeruppuBlue,
+                    thresholdFraction = 0.5f
+                )
             )
-            SensorCard(
-                icon = Icons.Default.OpenWith,
-                name = "Accelerometer",
-                value = if (accelerometerStable) "Stable" else "Moving",
-                progress = if (accelerometerStable) 0.05f else 0.8f,
-                color = NeruppuGreen,
-                modifier = Modifier.weight(1f)
+        }
+        if (capabilities.hasLight && lightEnabled) {
+            add(
+                SensorCardModel(
+                    icon = Icons.Default.WbSunny,
+                    name = "Luminosity",
+                    value = lightThresholdText(lightRatio),
+                    progress = (lightRatio / 2f).coerceIn(0f, 1f),
+                    color = NeruppuAmber,
+                    thresholdFraction = 0.5f
+                )
+            )
+        }
+        if (capabilities.hasAccelerometer) {
+            add(
+                SensorCardModel(
+                    icon = Icons.Default.OpenWith,
+                    name = "Accelerometer",
+                    value = if (accelerometerThresholdReached) "Threshold reached" else thresholdValueText(accelerometerRatio),
+                    progress = (accelerometerRatio / 2f).coerceIn(0f, 1f),
+                    color = NeruppuGreen,
+                    thresholdFraction = 0.5f
+                )
             )
         }
     }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        cards.chunked(2).forEach { rowCards ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rowCards.forEach { card ->
+                    SensorCard(
+                        icon = card.icon,
+                        name = card.name,
+                        value = card.value,
+                        progress = card.progress,
+                        color = card.color,
+                        thresholdFraction = card.thresholdFraction,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (rowCards.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+private data class SensorCardModel(
+    val icon: ImageVector,
+    val name: String,
+    val value: String,
+    val progress: Float,
+    val color: Color,
+    val thresholdFraction: Float? = null
+)
+
+private fun thresholdValueText(ratio: Float): String =
+    if (ratio >= 1f) "Threshold reached" else "${(ratio * 100f).roundToInt()}% of threshold"
+
+private fun lightThresholdText(ratio: Float): String = when {
+    ratio >= 1f -> "Threshold reached"
+    ratio <= 0.01f -> "Stable"
+    else -> "${(ratio * 100f).roundToInt()}% of threshold"
 }
 
 @Preview(showBackground = true)
@@ -346,7 +453,8 @@ fun DashboardIdlePreview() {
             motionLevel = 0.0,
             audioLevel = 0f,
             lightLevel = 300f,
-            accelerometerStable = true,
+            accelerometerRatio = 0f,
+            accelerometerThresholdReached = false,
             onToggleMonitoring = {}
         )
     }
@@ -361,7 +469,8 @@ fun DashboardGuardingPreview() {
             motionLevel = 18.0,
             audioLevel = 42f,
             lightLevel = 310f,
-            accelerometerStable = true,
+            accelerometerRatio = 1.3f,
+            accelerometerThresholdReached = true,
             onToggleMonitoring = {}
         )
     }

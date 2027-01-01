@@ -51,45 +51,92 @@ class LightSensorDriverTest {
     }
 
     @Test
-    fun `TC-LGT-01 Delta filtering works`() = runTest {
+    fun `TC-LGT-01 Delta filtering uses first reading as reference`() = runTest {
         val listenerSlot = slot<SensorEventListener>()
-        every { 
-            sensorManager.registerListener(capture(listenerSlot), any(), any(), any() as Int) 
+        every {
+            sensorManager.registerListener(capture(listenerSlot), any(), any(), any() as Int)
         } returns true
         every { sensorManager.unregisterListener(any<SensorEventListener>()) } just Runs
 
         val driver = LightSensorDriver(context)
-        
-        // Start observing
         val results = mutableListOf<Float>()
         val job = launch(Dispatchers.Unconfined) {
-            driver.observeLightChanges(threshold = 2f).collect { results.add(it) }
+            driver.observeLightChanges { 50 }.collect { results.add(it) }
         }
 
         val constructor = SensorEvent::class.java.getDeclaredConstructor()
         constructor.isAccessible = true
         val event = constructor.newInstance()
-        
+
         val sensorField = SensorEvent::class.java.getField("sensor")
         sensorField.set(event, lightSensor)
         val valuesField = SensorEvent::class.java.getField("values")
-        
-        // First sample: 10 lux (should emit because lastValue is null)
+
+        // First sample sets the reference, no event.
         valuesField.set(event, floatArrayOf(10f))
         listenerSlot.captured.onSensorChanged(event)
-        assertEquals(1, results.size)
-        assertEquals(10f, results[0])
+        assertEquals(0, results.size)
 
-        // Second sample: 11 lux (delta 1 < 2, should NOT emit)
+        // 11 lux: delta 1, below 2 lux floor for a 10 lux reference.
         valuesField.set(event, floatArrayOf(11f))
         listenerSlot.captured.onSensorChanged(event)
-        assertEquals(1, results.size)
+        assertEquals(0, results.size)
 
-        // Third sample: 13 lux (delta 3 > 2, should emit)
+        // 13 lux: delta 3 > 2, emits and updates reference.
         valuesField.set(event, floatArrayOf(13f))
         listenerSlot.captured.onSensorChanged(event)
+        assertEquals(1, results.size)
+        assertEquals(13f, results[0])
+
+        job.cancel()
+    }
+
+    @Test
+    fun `TC-LGT-03 Relative threshold adapts to sensitivity and brightness`() = runTest {
+        val listenerSlot = slot<SensorEventListener>()
+        every {
+            sensorManager.registerListener(capture(listenerSlot), any(), any(), any() as Int)
+        } returns true
+        every { sensorManager.unregisterListener(any<SensorEventListener>()) } just Runs
+
+        val driver = LightSensorDriver(context)
+        var sensitivity = 50
+        val results = mutableListOf<Float>()
+        val job = launch(Dispatchers.Unconfined) {
+            driver.observeLightChanges { sensitivity }.collect { results.add(it) }
+        }
+
+        val constructor = SensorEvent::class.java.getDeclaredConstructor()
+        constructor.isAccessible = true
+        val event = constructor.newInstance()
+        val sensorField = SensorEvent::class.java.getField("sensor")
+        sensorField.set(event, lightSensor)
+        val valuesField = SensorEvent::class.java.getField("values")
+
+        valuesField.set(event, floatArrayOf(100f))
+        listenerSlot.captured.onSensorChanged(event)
+        assertEquals(0, results.size)
+
+        // 50% => 12.5% of 100 = 12.5 lux threshold.
+        valuesField.set(event, floatArrayOf(110f))
+        listenerSlot.captured.onSensorChanged(event)
+        assertEquals(0, results.size)
+
+        valuesField.set(event, floatArrayOf(113f))
+        listenerSlot.captured.onSensorChanged(event)
+        assertEquals(1, results.size)
+        assertEquals(113f, results[0])
+
+        // Higher sensitivity lowers the threshold for the new reference.
+        sensitivity = 100
+        // 5% of 113 = 5.65 lux; +5 ignored, +6 triggers.
+        valuesField.set(event, floatArrayOf(118f))
+        listenerSlot.captured.onSensorChanged(event)
+        assertEquals(1, results.size)
+        valuesField.set(event, floatArrayOf(119f))
+        listenerSlot.captured.onSensorChanged(event)
         assertEquals(2, results.size)
-        assertEquals(13f, results[1])
+        assertEquals(119f, results[1])
 
         job.cancel()
     }
@@ -109,4 +156,47 @@ class LightSensorDriverTest {
         verify { sensorManager.registerListener(any(), any(), any(), 2_000_000 as Int) }
         job.cancel()
     }
+    @Test
+    fun `TC-LGT-04 Samples expose deltas and trigger state for calibration`() = runTest {
+        val listenerSlot = slot<SensorEventListener>()
+        every {
+            sensorManager.registerListener(capture(listenerSlot), any(), any(), any() as Int)
+        } returns true
+        every { sensorManager.unregisterListener(any<SensorEventListener>()) } just Runs
+
+        val driver = LightSensorDriver(context)
+        val samples = mutableListOf<LightSample>()
+        val job = launch(Dispatchers.Unconfined) {
+            driver.observeLightSamples { 50 }.collect { samples.add(it) }
+        }
+
+        val constructor = SensorEvent::class.java.getDeclaredConstructor()
+        constructor.isAccessible = true
+        val event = constructor.newInstance()
+        val sensorField = SensorEvent::class.java.getField("sensor")
+        sensorField.set(event, lightSensor)
+        val valuesField = SensorEvent::class.java.getField("values")
+
+        valuesField.set(event, floatArrayOf(100f))
+        listenerSlot.captured.onSensorChanged(event)
+        assertEquals(1, samples.size)
+        assertEquals(0f, samples[0].deltaLux, 0.001f)
+        assertEquals(12.5f, samples[0].thresholdLux, 0.001f)
+        assertEquals(false, samples[0].triggered)
+
+        valuesField.set(event, floatArrayOf(105f))
+        listenerSlot.captured.onSensorChanged(event)
+        assertEquals(2, samples.size)
+        assertEquals(5f, samples[1].deltaLux, 0.001f)
+        assertEquals(false, samples[1].triggered)
+
+        valuesField.set(event, floatArrayOf(113f))
+        listenerSlot.captured.onSensorChanged(event)
+        assertEquals(3, samples.size)
+        assertEquals(13f, samples[2].deltaLux, 0.001f)
+        assertEquals(true, samples[2].triggered)
+
+        job.cancel()
+    }
+
 }

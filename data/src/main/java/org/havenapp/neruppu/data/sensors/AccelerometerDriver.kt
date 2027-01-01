@@ -26,6 +26,7 @@ import android.util.Log
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import org.havenapp.neruppu.domain.util.AccelerometerMotionTracker
 import kotlin.math.sqrt
 
 class AccelerometerDriver(context: Context) {
@@ -34,36 +35,56 @@ class AccelerometerDriver(context: Context) {
 
     private class MotionListener(
         private val threshold: Float,
-        private val onMotion: (Float) -> Unit,
+        private val onSample: (AccelerometerSample) -> Unit,
     ) : SensorEventListener {
+        private var gravityX = 0f
+        private var gravityY = 0f
+        private var gravityZ = 0f
+        private var gravityReady = false
+
         override fun onSensorChanged(event: SensorEvent?) {
-            if (event?.sensor?.type == Sensor.TYPE_ACCELEROMETER) {
-                val x = event.values[0]
-                val y = event.values[1]
-                val z = event.values[2]
-                val magnitude = sqrt((x * x) + (y * y) + (z * z))
-                if (magnitude > threshold) {
-                    onMotion(magnitude)
-                }
+            if (event?.sensor?.type != Sensor.TYPE_ACCELEROMETER) return
+            val x = event.values[0]
+            val y = event.values[1]
+            val z = event.values[2]
+            if (!gravityReady) {
+                gravityX = x
+                gravityY = y
+                gravityZ = z
+                gravityReady = true
             }
+            gravityX = GRAVITY_FILTER * gravityX + (1f - GRAVITY_FILTER) * x
+            gravityY = GRAVITY_FILTER * gravityY + (1f - GRAVITY_FILTER) * y
+            gravityZ = GRAVITY_FILTER * gravityZ + (1f - GRAVITY_FILTER) * z
+
+            val linearX = x - gravityX
+            val linearY = y - gravityY
+            val linearZ = z - gravityZ
+            val magnitude = sqrt((x * x) + (y * y) + (z * z))
+            val movementMagnitude = sqrt((linearX * linearX) + (linearY * linearY) + (linearZ * linearZ))
+            onSample(
+                AccelerometerSample(
+                    magnitude = magnitude,
+                    movementMagnitude = movementMagnitude,
+                    triggered = movementMagnitude >= threshold
+                )
+            )
         }
 
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
     }
 
-    fun observeMotion(threshold: Float = 12f): Flow<Float> = callbackFlow {
+    fun observeSamples(threshold: Float = DEFAULT_EVENT_THRESHOLD): Flow<AccelerometerSample> = callbackFlow {
         Log.d("AccelerometerDriver", "Registering accelerometer listener (Batched)")
-        val listener = MotionListener(threshold) { magnitude ->
-            Log.d("AccelerometerDriver", "Motion detected! Magnitude: $magnitude")
-            trySend(magnitude)
+        val listener = MotionListener(threshold) { sample ->
+            trySend(sample)
         }
 
-        // Register with batching (500ms latency) to save battery
         val registered = sensorManager.registerListener(
-            listener, 
-            accelerometer, 
+            listener,
+            accelerometer,
             SensorManager.SENSOR_DELAY_UI,
-            500000 // 500ms maxReportLatencyUs
+            LIVE_REPORT_LATENCY_US
         )
         Log.d("AccelerometerDriver", "Sensor listener registered: $registered")
 
@@ -76,4 +97,16 @@ class AccelerometerDriver(context: Context) {
             sensorManager.unregisterListener(listener)
         }
     }
+
+    companion object {
+        const val DEFAULT_EVENT_THRESHOLD = AccelerometerMotionTracker.DEFAULT_THRESHOLD_MPS2
+        const val LIVE_REPORT_LATENCY_US = 100_000
+        private const val GRAVITY_FILTER = 0.85f
+    }
 }
+
+data class AccelerometerSample(
+    val magnitude: Float,
+    val movementMagnitude: Float,
+    val triggered: Boolean
+)

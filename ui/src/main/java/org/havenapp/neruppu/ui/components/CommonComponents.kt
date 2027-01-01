@@ -78,7 +78,8 @@ fun SensorCard(
     value: String,
     progress: Float,
     color: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    thresholdFraction: Float? = null
 ) {
     Column(
         modifier = modifier
@@ -91,18 +92,36 @@ fun SensorCard(
         Text(name, color = TextSecondary, style = MaterialTheme.typography.labelMedium)
         Text(value, color = TextPrimary, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
         Spacer(modifier = Modifier.height(8.dp))
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(3.dp)
-                .background(BorderTertiary, CircleShape)
+                .height(8.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(progress)
-                    .fillMaxHeight()
-                    .background(color, CircleShape)
-            )
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .align(Alignment.Center)
+                    .background(BorderTertiary, CircleShape)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress.coerceIn(0f, 1f))
+                        .fillMaxHeight()
+                        .background(color, CircleShape)
+                )
+            }
+            if (thresholdFraction != null) {
+                val markerFraction = thresholdFraction.coerceIn(0f, 1f)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .offset(x = maxWidth * markerFraction)
+                        .width(2.dp)
+                        .height(8.dp)
+                        .background(TextPrimary, RoundedCornerShape(1.dp))
+                )
+            }
         }
     }
 }
