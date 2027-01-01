@@ -52,6 +52,8 @@ import org.havenapp.neruppu.domain.model.SensorType
 import org.havenapp.neruppu.domain.model.SensorEvent
 import org.havenapp.neruppu.domain.model.AlertTarget
 import org.havenapp.neruppu.domain.repository.AlertTargetRepository
+import org.havenapp.neruppu.domain.repository.AuthProtectionRepository
+import org.havenapp.neruppu.domain.repository.DeletePasswordRepository
 import org.havenapp.neruppu.domain.repository.MediaUploadRepository
 import org.havenapp.neruppu.domain.repository.SensorRepository
 import org.havenapp.neruppu.domain.usecase.HandleSensorEventUseCase
@@ -82,6 +84,12 @@ class MonitoringService : LifecycleService() {
 
     @Inject
     lateinit var cameraManager: CameraManager
+
+    @Inject
+    lateinit var deletePasswordRepository: DeletePasswordRepository
+
+    @Inject
+    lateinit var authProtectionRepository: AuthProtectionRepository
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var wakeLockRefreshJob: Job? = null
@@ -305,8 +313,12 @@ class MonitoringService : LifecycleService() {
         
         when (intent?.action) {
             ACTION_STOP_SERVICE -> {
-                Log.i("MonitoringService", "Stopping service via notification action")
-                stopSelf()
+                if (deletePasswordRepository.hasPassword() && authProtectionRepository.protectStopping) {
+                    Log.i("MonitoringService", "Stop service blocked: authentication required")
+                } else {
+                    Log.i("MonitoringService", "Stopping service via notification action")
+                    stopSelf()
+                }
             }
             "TRIGGER_MOTION_EVENT" -> {
                 val level = intent.getDoubleExtra("motion_level", 0.0)
@@ -659,12 +671,19 @@ class MonitoringService : LifecycleService() {
     }
 
     private fun createNotification(): Notification {
-        val stopIntent = Intent(this, MonitoringService::class.java).apply {
-            action = ACTION_STOP_SERVICE
+        val stopProtected = deletePasswordRepository.hasPassword() && authProtectionRepository.protectStopping
+        val stopPendingIntent = if (stopProtected) {
+            val intent = Intent(this, org.havenapp.neruppu.MainActivity::class.java).apply {
+                action = ACTION_STOP_GUARDING_AUTH
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        } else {
+            val stopIntent = Intent(this, MonitoringService::class.java).apply {
+                action = ACTION_STOP_SERVICE
+            }
+            PendingIntent.getService(this, 0, stopIntent, PendingIntent.FLAG_IMMUTABLE)
         }
-        val stopPendingIntent = PendingIntent.getService(
-            this, 0, stopIntent, PendingIntent.FLAG_IMMUTABLE
-        )
 
         val contentText = if (_isMonitoring.value) {
             "System is active and monitoring sensors"
@@ -698,5 +717,6 @@ class MonitoringService : LifecycleService() {
         const val NOTIFICATION_ID = 1
         const val CHANNEL_ID = "monitoring_channel"
         const val ACTION_STOP_SERVICE = "org.havenapp.neruppu.STOP_SERVICE"
+        const val ACTION_STOP_GUARDING_AUTH = "org.havenapp.neruppu.STOP_GUARDING_AUTH"
     }
 }

@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.AlertDialog
@@ -68,10 +69,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.fragment.app.FragmentActivity
 import androidx.core.content.FileProvider
 import androidx.paging.LoadState
 import androidx.paging.PagingData
@@ -85,6 +88,7 @@ import org.havenapp.neruppu.domain.model.Event
 import org.havenapp.neruppu.domain.model.SensorType
 import org.havenapp.neruppu.domain.model.UploadStatus
 import org.havenapp.neruppu.ui.R
+import org.havenapp.neruppu.ui.security.BiometricAuth
 import org.havenapp.neruppu.ui.components.ScreenHeader
 import java.io.File
 import java.time.Instant
@@ -100,9 +104,32 @@ fun LogsScreen(
     val pagingItems = viewModel.events.collectAsLazyPagingItems()
     val selectedFilter by viewModel.filter.collectAsState()
     val deleteState by viewModel.deleteState.collectAsState()
+    val clearingProtected = viewModel.isClearingProtected()
+    val hasDeleteCode = viewModel.hasDeleteCode()
     val snackbarHostState = remember { SnackbarHostState() }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
+    val context = LocalContext.current
+
+    LaunchedEffect(deleteState.showBiometricPrompt) {
+        if (!deleteState.showBiometricPrompt) return@LaunchedEffect
+        val activity = context as? FragmentActivity
+        if (activity != null && BiometricAuth.isAvailable(context)) {
+            BiometricAuth.authenticate(
+                activity = activity,
+                title = "Verify to clear events",
+                subtitle = "Confirm your fingerprint to clear events and media"
+            ) { result ->
+                when (result) {
+                    BiometricAuth.Result.Authenticated -> viewModel.clearLogsAfterAuth()
+                    BiometricAuth.Result.UseCode -> viewModel.fallbackToPasswordDialog()
+                    BiometricAuth.Result.Cancelled -> viewModel.cancelBiometricAuth()
+                }
+            }
+        } else {
+            viewModel.fallbackToPasswordDialog()
+        }
+    }
 
     LaunchedEffect(deleteState.deleteMessage) {
         val message = deleteState.deleteMessage ?: return@LaunchedEffect
@@ -139,6 +166,8 @@ fun LogsScreen(
 
             if (showDeleteDialog) {
                 DeleteConfirmationDialog(
+                    protectionEnabled = clearingProtected,
+                    hasCode = hasDeleteCode,
                     onConfirm = {
                         onRequestDelete()
                         showDeleteDialog = false
@@ -586,7 +615,9 @@ fun formatTime(ms: Int): String {
 @Composable
 fun DeleteConfirmationDialog(
     onConfirm: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    protectionEnabled: Boolean = false,
+    hasCode: Boolean = false
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -605,7 +636,7 @@ fun DeleteConfirmationDialog(
                     color = TextSecondary
                 )
                 Text(
-                    "A configured delete password must be verified before anything is removed.",
+                    deletionProtectionMessage(protectionEnabled, hasCode),
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextPrimary
                 )
@@ -630,6 +661,12 @@ fun DeleteConfirmationDialog(
     )
 }
 
+private fun deletionProtectionMessage(protectionEnabled: Boolean, hasCode: Boolean): String = when {
+    protectionEnabled -> "You will be asked to verify your fingerprint or your code before anything is deleted."
+    hasCode -> "Authentication protection is off for clearing. You can enable it in Settings → Security → Authentication."
+    else -> "You can protect this action with authentication in Settings → Security → Authentication."
+}
+
 @Composable
 fun DeletePasswordDialog(
     password: String,
@@ -642,7 +679,7 @@ fun DeletePasswordDialog(
         onDismissRequest = if (isLoading) { {} } else onDismiss,
         title = {
             Text(
-                "Verify delete password",
+                "Verify code",
                 style = MaterialTheme.typography.headlineSmall,
                 color = TextPrimary
             )
@@ -650,16 +687,17 @@ fun DeletePasswordDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    "Enter the delete password to remove all events and media files.",
+                    "Enter your code to remove all events and media files.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary
                 )
                 OutlinedTextField(
                     value = password,
-                    onValueChange = onPasswordChange,
-                    label = { Text("Delete password", color = TextSecondary) },
+                    onValueChange = { newValue -> onPasswordChange(newValue.filter(Char::isDigit)) },
+                    label = { Text("Code", color = TextSecondary) },
                     singleLine = true,
                     enabled = !isLoading,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(8.dp),

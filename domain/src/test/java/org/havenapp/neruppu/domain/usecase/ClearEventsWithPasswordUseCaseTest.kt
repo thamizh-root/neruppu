@@ -33,15 +33,16 @@ import org.junit.Test
 class ClearEventsWithPasswordUseCaseTest {
 
     @Test
-    fun `TC-DEL-01 blocks deletion when no delete password is configured`() = runBlocking {
+    fun `TC-DEL-01 clears events when no delete password is configured`() = runBlocking {
         val passwordRepository = FakeDeletePasswordRepository(configured = false)
         val sensorRepository = FakeSensorRepository()
         val useCase = ClearEventsWithPasswordUseCase(passwordRepository, sensorRepository)
 
         val result = useCase.execute("any")
 
-        assertTrue(result is ClearEventsResult.MissingPassword)
-        assertFalse(sensorRepository.clearCalled)
+        assertTrue(result is ClearEventsResult.Success)
+        assertTrue(sensorRepository.clearCalled)
+        assertEquals(true, sensorRepository.deleteFiles)
     }
 
     @Test
@@ -105,6 +106,10 @@ class ClearEventsWithPasswordUseCaseTest {
 
         override fun verifyPassword(password: String): Boolean = verifyResult
 
+        override fun clearPassword() {
+            hasPassword = false
+        }
+
         override fun removePassword(oldPassword: String): Boolean = verifyResult
     }
 
@@ -112,6 +117,10 @@ class ClearEventsWithPasswordUseCaseTest {
         override fun hasPassword(): Boolean = throw IllegalStateException("read failed")
         override fun setPassword(password: String) = Unit
         override fun verifyPassword(password: String): Boolean = true
+        override fun clearPassword() {
+            hasPassword = false
+        }
+
         override fun removePassword(oldPassword: String): Boolean = true
     }
 
@@ -139,6 +148,8 @@ class ClearEventsWithPasswordUseCaseTest {
         }
 
         override suspend fun getPendingUploadEvents(limit: Int): List<Event> = emptyList()
+
+        override suspend fun getLastEventTimestamp(): Long? = null
     }
 
     private object FailingSensorRepository : SensorRepository {
@@ -156,5 +167,7 @@ class ClearEventsWithPasswordUseCaseTest {
         override suspend fun clearEvents(deleteFiles: Boolean) = throw IllegalStateException("clear failed")
 
         override suspend fun getPendingUploadEvents(limit: Int): List<Event> = emptyList()
+
+        override suspend fun getLastEventTimestamp(): Long? = null
     }
 }
