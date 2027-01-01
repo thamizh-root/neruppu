@@ -214,13 +214,10 @@ checkAndRequestPermissions() in MainActivity handles denial with an empty block.
 
 
 Battery
-3 issues
+2 issues
 
 Microphone polling loop at 10ms intervals
 MicrophoneDriver.kt reads PCM data in a tight while(isActive) loop with delay(10). That's ~100 wakeups/second on Dispatchers.IO. Use AudioRecord.setRecordPositionUpdateListener for event-driven reads, or at minimum increase delay to 50–100ms.
-
-Camera active even when UI is not monitoring
-When UI becomes active (setUiActive(true)), the camera is bound regardless of monitoring state, keeping the ISP and preview pipeline running. Consider binding camera only when the dashboard tab is actually visible, not on any UI visibility event.
 
 WakeLock refresh creates a new PowerManager lock object every 8 minutes
 startWakeLockRefresh() releases and re-acquires a new WakeLock object instead of re-using the existing one. The old pattern is correct; just call acquire(timeout) again on the existing lock after release().

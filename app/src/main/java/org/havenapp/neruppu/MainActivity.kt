@@ -37,7 +37,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -50,6 +49,9 @@ import org.havenapp.neruppu.core.ui.theme.NeruppuOrange
 import org.havenapp.neruppu.core.ui.theme.NeruppuTheme
 import org.havenapp.neruppu.core.ui.theme.TextPrimary
 import org.havenapp.neruppu.core.ui.theme.TextSecondary
+import androidx.camera.core.Preview
+import org.havenapp.neruppu.data.camera.CameraManager
+import org.havenapp.neruppu.domain.model.CameraLensOption
 import org.havenapp.neruppu.service.MonitoringService
 import org.havenapp.neruppu.ui.features.dashboard.DashboardScreen
 import org.havenapp.neruppu.ui.features.logs.LogsScreen
@@ -57,13 +59,19 @@ import org.havenapp.neruppu.ui.features.logs.LogsViewModel
 import org.havenapp.neruppu.ui.features.permission.PermissionScreen
 import org.havenapp.neruppu.ui.features.settings.SettingsScreen
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
+    @Inject
+    lateinit var cameraManager: CameraManager
+
     private val monitoringService = mutableStateOf<MonitoringService?>(null)
     private var isBound = false
     private var hasPermissions by mutableStateOf(false)
+    private var pendingPreviewProvider: Preview.SurfaceProvider? = null
+    private var pendingStartMonitoring by mutableStateOf(false)
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(className: ComponentName?, service: IBinder?) {
@@ -87,9 +95,20 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
         val allGranted = permissions.entries.all { it.value }
-        hasPermissions = allGranted
+        hasPermissions = hasAllPermissions()
         if (allGranted) {
             bindMonitoringService()
+            pendingPreviewProvider?.let { provider ->
+                monitoringService.value?.setCameraPreviewProvider(provider)
+                pendingPreviewProvider = null
+            }
+            if (pendingStartMonitoring) {
+                pendingStartMonitoring = false
+                monitoringService.value?.let { service ->
+                    startForegroundService(Intent(this@MainActivity, MonitoringService::class.java))
+                    service.toggleMonitoring()
+                }
+            }
         }
     }
 
@@ -150,31 +169,12 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen().setKeepOnScreenCondition { !hasPermissions }
         super.onCreate(savedInstanceState)
-
-        checkAndRequestPermissions()
-
+        hasPermissions = hasAllPermissions()
+        bindMonitoringService()
         setContent {
             NeruppuTheme {
-                if (!hasPermissions) {
-                    PermissionScreen(
-                        onPermissionsGranted = {
-                            hasPermissions = true
-                            bindMonitoringService()
-                        },
-                        onOpenSettings = {
-                            startActivity(
-                                Intent(
-                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                    Uri.fromParts("package", packageName, null)
-                                )
-                            )
-                        }
-                    )
-                } else {
-                    MainAppScreen()
-                }
+                MainAppScreen()
             }
         }
     }
@@ -194,7 +194,17 @@ class MainActivity : ComponentActivity() {
         var soundThreshold by remember { mutableStateOf(prefs.getFloat("sound_threshold", 0.6f)) }
         var pushAlerts by remember { mutableStateOf(prefs.getBoolean("push_alerts", true)) }
         var savePhotos by remember { mutableStateOf(prefs.getBoolean("save_photos", true)) }
-        var useFrontCamera by remember { mutableStateOf(prefs.getBoolean("use_front_camera", false)) }
+        var cameraLensMode by remember {
+            val legacyFront = prefs.getBoolean("use_front_camera", false)
+            mutableStateOf(
+                prefs.getString("camera_lens_mode", null)
+                    ?: if (legacyFront) CameraLensOption.MODE_FRONT else CameraLensOption.MODE_AUTO
+            )
+        }
+        val cameraLensOptions = remember { cameraManager.availableLensOptions() }
+        val cameraLensLabel = cameraLensOptions.firstOrNull { it.mode == cameraLensMode }?.label
+            ?: "Rear — Auto (widest available)"
+        var useFrontCamera by remember { mutableStateOf(cameraLensMode == CameraLensOption.MODE_FRONT) }
 
         Scaffold(
             bottomBar = {
@@ -268,7 +278,13 @@ class MainActivity : ComponentActivity() {
                                             val hasCamera = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
                                             val hasAudio = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                                             if (!hasCamera || !hasAudio) {
-                                                hasPermissions = false
+                                                pendingStartMonitoring = true
+                                                requestPermissionLauncher.launch(
+                                                    arrayOf(
+                                                        Manifest.permission.CAMERA,
+                                                        Manifest.permission.RECORD_AUDIO
+                                                    )
+                                                )
                                                 return@DashboardScreen
                                             }
                                             val intent = Intent(context, MonitoringService::class.java)
@@ -278,16 +294,22 @@ class MainActivity : ComponentActivity() {
                                     },
                                 useFrontCamera = useFrontCamera,
                                 sessionStartTime = sessionStartTime,
-                                lastGuardedTime = lastGuardedTime
+                                lastGuardedTime = lastGuardedTime,
+                                cameraLensLabel = cameraLensLabel,
+                                onCameraPreviewProviderChanged = { provider ->
+                                    if (provider == null) {
+                                        pendingPreviewProvider = null
+                                        monitoringService.value?.setCameraPreviewProvider(null)
+                                    } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                                        pendingPreviewProvider = provider
+                                        requestPermissionLauncher.launch(arrayOf(Manifest.permission.CAMERA))
+                                    } else {
+                                        pendingPreviewProvider = null
+                                        monitoringService.value?.setCameraPreviewProvider(provider)
+                                    }
+                                }
                             )
 
-                            val lifecycleOwner = LocalLifecycleOwner.current
-                            DisposableEffect(lifecycleOwner) {
-                                service.setUiActive(true)
-                                onDispose {
-                                    service.setUiActive(false)
-                                }
-                            }
                         } else {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator(color = NeruppuOrange)
@@ -336,6 +358,13 @@ class MainActivity : ComponentActivity() {
                             onSavePhotosToggle = {
                                 savePhotos = it
                                 prefs.edit().putBoolean("save_photos", it).apply()
+                            },
+                            cameraLensOptions = cameraLensOptions,
+                            cameraLensMode = cameraLensMode,
+                            onCameraLensModeChange = {
+                                cameraLensMode = it
+                                useFrontCamera = it == CameraLensOption.MODE_FRONT
+                                prefs.edit().putString("camera_lens_mode", it).apply()
                             }
                         )
                     }
