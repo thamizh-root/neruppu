@@ -141,6 +141,8 @@ class ClearEventsWithPasswordUseCaseTest {
 
         override suspend fun getPendingUploadEvents(limit: Int): List<Event> = emptyList()
 
+        override suspend fun getLastEventTimestamp(): Long? = null
+
         override fun observeLatestUploadError(target: AlertTarget): Flow<String?> = flowOf(null)
     }
 
@@ -159,6 +161,8 @@ class ClearEventsWithPasswordUseCaseTest {
         override suspend fun clearEvents(deleteFiles: Boolean) = throw IllegalStateException("clear failed")
 
         override suspend fun getPendingUploadEvents(limit: Int): List<Event> = emptyList()
+
+        override suspend fun getLastEventTimestamp(): Long? = null
 
         override fun observeLatestUploadError(target: AlertTarget): Flow<String?> = flowOf(null)
     }
