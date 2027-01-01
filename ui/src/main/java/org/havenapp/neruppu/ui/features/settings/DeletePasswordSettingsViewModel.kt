@@ -86,43 +86,6 @@ class DeletePasswordSettingsViewModel @Inject constructor(
         }
     }
 
-    fun changePassword(oldPassword: String, newPassword: String, confirmPassword: String, onComplete: (Boolean) -> Unit) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
-            val validationError = validateNewPassword(newPassword, confirmPassword, "New passwords do not match")
-            if (validationError != null) {
-                _uiState.update { it.copy(isLoading = false, errorMessage = validationError) }
-                onComplete(false)
-                return@launch
-            }
-            deletePasswordRepository.setPassword(newPassword)
-            _uiState.update { it.copy(isLoading = false, successMessage = "Password changed") }
-            onComplete(true)
-        }
-    }
-
-    fun removePassword(oldPassword: String, onComplete: (Boolean) -> Unit) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
-            val success = deletePasswordRepository.removePassword(oldPassword)
-            if (success) {
-                authProtectionRepository.resetProtection()
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        hasPassword = false,
-                        protectClearing = false,
-                        protectStopping = false,
-                        protectEvents = false,
-                        successMessage = "Authentication code removed"
-                    )
-                }
-            } else {
-                _uiState.update { it.copy(isLoading = false, errorMessage = "Invalid password") }
-            }
-        }
-    }
-
     fun changePasswordAuthenticated(
         newPassword: String,
         confirmPassword: String,

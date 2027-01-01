@@ -81,15 +81,14 @@ class DeletePasswordSettingsViewModelTest {
     @Test
     fun `TC-SET-03 change password success updates state`() = runTest(testDispatcher) {
         every { deletePasswordRepository.hasPassword() } returns true
-        every { deletePasswordRepository.verifyPassword("old") } returns true
         every { deletePasswordRepository.setPassword(any()) } returns Unit
 
         viewModel = DeletePasswordSettingsViewModel(deletePasswordRepository, FakeAuthProtectionRepository())
-        viewModel.changePassword("old", "1234", "1234") {}
+        viewModel.changePasswordAuthenticated("1234", "1234") {}
         advanceUntilIdle()
 
         assertTrue(viewModel.uiState.value.hasPassword)
-        assertEquals("Password changed", viewModel.uiState.value.successMessage)
+        assertEquals("Code changed", viewModel.uiState.value.successMessage)
         verify { deletePasswordRepository.setPassword("1234") }
     }
 
@@ -120,11 +119,11 @@ class DeletePasswordSettingsViewModelTest {
     @Test
     fun `TC-SET-08 removing code keeps use biometric preference`() = runTest(testDispatcher) {
         every { deletePasswordRepository.hasPassword() } returns true
-        every { deletePasswordRepository.removePassword(any()) } returns true
+        every { deletePasswordRepository.clearPassword() } returns Unit
         val authProtectionRepository = FakeAuthProtectionRepository().apply { useBiometric = false }
         viewModel = DeletePasswordSettingsViewModel(deletePasswordRepository, authProtectionRepository)
 
-        viewModel.removePassword("old") {}
+        viewModel.removePasswordAuthenticated {}
         advanceUntilIdle()
 
         assertFalse(viewModel.uiState.value.hasPassword)
@@ -144,16 +143,15 @@ class DeletePasswordSettingsViewModelTest {
     @Test
     fun `TC-SET-04 remove password success clears password state`() = runTest(testDispatcher) {
         every { deletePasswordRepository.hasPassword() } returns true
-        every { deletePasswordRepository.verifyPassword("old") } returns true
-        every { deletePasswordRepository.removePassword(any()) } returns true
+        every { deletePasswordRepository.clearPassword() } returns Unit
 
         viewModel = DeletePasswordSettingsViewModel(deletePasswordRepository, FakeAuthProtectionRepository())
-        viewModel.removePassword("old") {}
+        viewModel.removePasswordAuthenticated {}
         advanceUntilIdle()
 
         assertFalse(viewModel.uiState.value.hasPassword)
         assertEquals("Authentication code removed", viewModel.uiState.value.successMessage)
-        verify { deletePasswordRepository.removePassword("old") }
+        verify { deletePasswordRepository.clearPassword() }
     }
 }
 
