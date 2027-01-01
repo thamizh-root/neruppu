@@ -51,6 +51,7 @@ class AlertTargetStore @Inject constructor(
             return when (value) {
                 "TELEGRAM" -> AlertTarget.TELEGRAM
                 "MATRIX" -> AlertTarget.MATRIX
+                "SMS" -> AlertTarget.SMS
                 else -> AlertTarget.NONE
             }
         }

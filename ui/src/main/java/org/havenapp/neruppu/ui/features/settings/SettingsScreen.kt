@@ -17,6 +17,10 @@
 
 package org.havenapp.neruppu.ui.features.settings
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,6 +50,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -73,15 +78,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import org.havenapp.neruppu.core.ui.theme.BackgroundPrimary
 import org.havenapp.neruppu.core.ui.theme.BackgroundSecondary
@@ -113,17 +121,72 @@ fun SettingsScreen(
     onSavePhotosToggle: (Boolean) -> Unit,
     telegramViewModel: TelegramSettingsViewModel = hiltViewModel(),
     matrixViewModel: MatrixSettingsViewModel = hiltViewModel(),
+    smsViewModel: SmsSettingsViewModel = hiltViewModel(),
     deletePasswordViewModel: DeletePasswordSettingsViewModel = hiltViewModel()
 ) {
 
     val telegramUiState by telegramViewModel.uiState.collectAsState()
     val matrixUiState by matrixViewModel.uiState.collectAsState()
+    val smsUiState by smsViewModel.uiState.collectAsState()
     val deletePasswordUiState by deletePasswordViewModel.uiState.collectAsState()
+    val context = LocalContext.current
+    val hasTelephony = remember(context) {
+        context.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showTelegramConfig by remember { mutableStateOf(false) }
     var showMatrixConfig by remember { mutableStateOf(false) }
+    var showSmsConfig by remember { mutableStateOf(false) }
+    var pendingSmsAction by remember { mutableStateOf<String?>(null) }
+    val smsPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val action = pendingSmsAction
+        pendingSmsAction = null
+        if (granted) {
+            when (action) {
+                "save" -> smsViewModel.saveConfig()
+                "test" -> smsViewModel.testConnection()
+            }
+        } else {
+            smsViewModel.onPermissionDenied()
+        }
+    }
+    val smsActions = object : IntegrationConfigActions {
+        override fun saveConfig() {
+            if (!smsViewModel.isPhoneValid(smsUiState.phoneNumber)) {
+                smsViewModel.saveConfig()
+                return
+            }
+            smsViewModel.availabilityError()?.let { reason ->
+                smsViewModel.showAvailabilityError(reason)
+                return
+            }
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) {
+                smsViewModel.saveConfig()
+            } else {
+                pendingSmsAction = "save"
+                smsPermissionLauncher.launch(Manifest.permission.SEND_SMS)
+            }
+        }
+
+        override fun testConnection() {
+            smsViewModel.availabilityError()?.let { reason ->
+                smsViewModel.showAvailabilityError(reason)
+                return
+            }
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) {
+                smsViewModel.testConnection()
+            } else {
+                pendingSmsAction = "test"
+                smsPermissionLauncher.launch(Manifest.permission.SEND_SMS)
+            }
+        }
+
+        override fun sendMockMessage() = smsViewModel.sendMockMessage()
+    }
     var showSetupPasswordDialog by remember { mutableStateOf(false) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showRemovePasswordDialog by remember { mutableStateOf(false) }
@@ -290,6 +353,14 @@ fun SettingsScreen(
                         isConfigured = matrixUiState.isSaved,
                         onClick = { showMatrixConfig = true }
                     )
+                    IntegrationSettingRow(
+                        icon = Icons.Default.Sms,
+                        label = "SMS Alerts",
+                        isConfigured = smsUiState.isSaved,
+                        enabled = hasTelephony,
+                        statusText = if (!hasTelephony) "Unavailable on this device" else null,
+                        onClick = { if (hasTelephony) showSmsConfig = true }
+                    )
                 }
             }
         }
@@ -412,6 +483,33 @@ fun SettingsScreen(
         actions = matrixViewModel,
         fields = matrixFields,
         descriptionText = "Provide Matrix credentials to receive real-time alerts on other devices."
+    )
+
+    IntegrationConfigPopup(
+        integrationType = IntegrationType.SMS,
+        isVisible = showSmsConfig,
+        onDismiss = { showSmsConfig = false },
+        uiState = smsUiState,
+        actions = smsActions,
+        fields = listOf(
+            IntegrationField(
+                label = "Phone number",
+                placeholder = "+33 6 12 34 56 78",
+                value = smsUiState.phoneNumber,
+                onValueChange = smsViewModel::onPhoneNumberChange
+            )
+        ),
+        descriptionText = "Provide a phone number to receive SMS alerts. SMS alerts are text only; photos, videos, and audio stay on this device.",
+        warningText = "SMS is not a secure means of communication. Messages are not encrypted and their metadata are retained for long periods. They can be accessed by mobile carriers, as well as law enforcement and intelligence agencies, depending on the jurisdiction.",
+        onOpenSettings = if (smsUiState.permissionDenied) {
+            {
+                val intent = android.content.Intent(
+                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.fromParts("package", context.packageName, null)
+                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+            }
+        } else null
     )
 }
 
@@ -576,12 +674,15 @@ fun IntegrationSettingRow(
     icon: ImageVector,
     label: String,
     isConfigured: Boolean,
+    enabled: Boolean = true,
+    statusText: String? = null,
     onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
+            .alpha(if (enabled) 1f else 0.55f)
             .background(BackgroundSecondary, RoundedCornerShape(12.dp))
             .border(0.5.dp, BorderTertiary, RoundedCornerShape(12.dp))
             .padding(horizontal = 12.dp, vertical = 12.dp),
@@ -597,8 +698,8 @@ fun IntegrationSettingRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(label, color = TextPrimary, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             Text(
-                if (isConfigured) "Configured" else "Not configured",
-                color = if (isConfigured) NeruppuGreen else TextSecondary,
+                statusText ?: if (isConfigured) "Configured" else "Not configured",
+                color = if (isConfigured && statusText == null) NeruppuGreen else TextSecondary,
                 style = MaterialTheme.typography.bodySmall
             )
         }

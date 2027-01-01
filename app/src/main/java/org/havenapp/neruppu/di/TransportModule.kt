@@ -22,15 +22,23 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import org.havenapp.neruppu.domain.di.MatrixTransport
+import org.havenapp.neruppu.domain.di.SmsTransport
 import org.havenapp.neruppu.domain.di.TelegramTransport
 import org.havenapp.neruppu.data.matrix.MatrixAlertTransport
 import org.havenapp.neruppu.data.matrix.MatrixConfigStore
 import org.havenapp.neruppu.data.telegram.TelegramAlertTransport
 import org.havenapp.neruppu.data.telegram.TelegramConfigStore
+import org.havenapp.neruppu.data.sms.AndroidSmsSender
+import org.havenapp.neruppu.data.sms.SmsAlertTransport
+import org.havenapp.neruppu.data.sms.SmsAvailabilityChecker
+import org.havenapp.neruppu.data.sms.SmsConfigStore
+import org.havenapp.neruppu.data.sms.SmsSender
 import org.havenapp.neruppu.data.storage.MediaStorageRepositoryImpl
 import org.havenapp.neruppu.domain.repository.MatrixConfigRepository
 import org.havenapp.neruppu.domain.repository.TelegramConfigRepository
 import org.havenapp.neruppu.domain.repository.MediaStorageRepository
+import org.havenapp.neruppu.domain.repository.SmsAvailabilityProvider
+import org.havenapp.neruppu.domain.repository.SmsConfigRepository
 import org.havenapp.neruppu.domain.transport.AlertTransport
 import javax.inject.Singleton
 
@@ -62,6 +70,31 @@ abstract class TransportModule {
     @TelegramTransport
     abstract fun bindTelegramTransport(
         impl: TelegramAlertTransport
+    ): AlertTransport
+
+    @Binds
+    @Singleton
+    abstract fun bindSmsAvailability(
+        impl: SmsAvailabilityChecker
+    ): SmsAvailabilityProvider
+
+    @Binds
+    @Singleton
+    abstract fun bindSmsConfig(
+        impl: SmsConfigStore
+    ): SmsConfigRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindSmsSender(
+        impl: AndroidSmsSender
+    ): SmsSender
+
+    @Binds
+    @Singleton
+    @SmsTransport
+    abstract fun bindSmsTransport(
+        impl: SmsAlertTransport
     ): AlertTransport
 
     @Binds

@@ -43,7 +43,7 @@ data class TestStatus(
 )
 
 enum class IntegrationType {
-    TELEGRAM, MATRIX
+    TELEGRAM, MATRIX, SMS
 }
 
 data class IntegrationField(
@@ -74,7 +74,9 @@ fun IntegrationConfigPopup(
     uiState: IntegrationConfigUiState,
     actions: IntegrationConfigActions,
     fields: List<IntegrationField>,
-    descriptionText: String
+    descriptionText: String,
+    warningText: String? = null,
+    onOpenSettings: (() -> Unit)? = null
 ) {
     if (!isVisible) return
 
@@ -85,6 +87,7 @@ fun IntegrationConfigPopup(
                 text = when (integrationType) {
                     IntegrationType.TELEGRAM -> "Telegram Alerts"
                     IntegrationType.MATRIX -> "Matrix Alerts"
+                    IntegrationType.SMS -> "SMS Alerts"
                 },
                 style = MaterialTheme.typography.headlineSmall,
                 color = TextPrimary
@@ -124,7 +127,10 @@ fun IntegrationConfigPopup(
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = NeruppuOrange)
                     ) {
-                        Text("Save Config", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (integrationType == IntegrationType.SMS) "Save config" else "Save Config",
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
 
                     OutlinedButton(
@@ -142,12 +148,15 @@ fun IntegrationConfigPopup(
                                 strokeWidth = 2.dp
                             )
                         } else {
-                            Text("Test", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (integrationType == IntegrationType.SMS) "Test SMS" else "Test",
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                     }
                 }
 
-                if (uiState.isSaved) {
+                if (uiState.isSaved && integrationType != IntegrationType.SMS) {
                     Button(
                         onClick = { actions.sendMockMessage() },
                         modifier = Modifier.fillMaxWidth(),
@@ -186,20 +195,50 @@ fun IntegrationConfigPopup(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (status.success) "Connection successful" else status.error ?: "Connection failed",
+                            text = if (status.success) {
+                                if (integrationType == IntegrationType.SMS) "Test SMS sent!" else "Connection successful"
+                            } else {
+                                status.error ?: "Connection failed"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = if (status.success) NeruppuGreen else NeruppuRed,
                             fontWeight = FontWeight.Medium
                         )
                     }
+                    if (!status.success && onOpenSettings != null) {
+                        TextButton(
+                            onClick = onOpenSettings,
+                            contentPadding = PaddingValues(0.dp),
+                            modifier = Modifier.height(32.dp)
+                        ) {
+                            Text(
+                                "Open app settings",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
                 }
 
-                if (!uiState.isSaved) {
+                if (!uiState.isSaved || integrationType == IntegrationType.SMS) {
                     Text(
                         text = descriptionText,
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary,
                         lineHeight = 16.sp
+                    )
+                }
+
+                if (warningText != null) {
+                    Text(
+                        text = warningText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = NeruppuRed,
+                        lineHeight = 16.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(NeruppuRed.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
+                            .padding(10.dp)
                     )
                 }
             }

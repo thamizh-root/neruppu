@@ -35,6 +35,7 @@ import org.havenapp.neruppu.data.matrix.MatrixAlertTransport
 import org.havenapp.neruppu.data.repository.MediaUploadRepositoryImpl
 import org.havenapp.neruppu.data.repository.SensorRepositoryImpl
 import org.havenapp.neruppu.data.telegram.TelegramAlertTransport
+import org.havenapp.neruppu.data.sms.SmsAlertTransport
 import org.havenapp.neruppu.domain.repository.AlertTargetRepository
 import org.havenapp.neruppu.domain.repository.DeletePasswordRepository
 import org.havenapp.neruppu.domain.repository.MediaUploadRepository
@@ -103,14 +104,16 @@ object AppModule {
         sensorRepository: SensorRepository,
         alertTargetRepository: AlertTargetRepository,
         telegramTransport: TelegramAlertTransport,
-        matrixTransport: MatrixAlertTransport
+        matrixTransport: MatrixAlertTransport,
+        smsTransport: SmsAlertTransport
     ): MediaUploadRepository {
         return MediaUploadRepositoryImpl(
             context = context,
             sensorRepository = sensorRepository,
             alertTargetRepository = alertTargetRepository,
             telegramTransport = telegramTransport,
-            matrixTransport = matrixTransport
+            matrixTransport = matrixTransport,
+            smsTransport = smsTransport
         )
     }
 
