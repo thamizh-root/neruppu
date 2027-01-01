@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -44,8 +45,10 @@ import androidx.compose.material.icons.filled.Message
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Photo
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -86,6 +89,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import org.havenapp.neruppu.core.ui.theme.BackgroundPrimary
 import org.havenapp.neruppu.core.ui.theme.BackgroundSecondary
 import org.havenapp.neruppu.core.ui.theme.BorderTertiary
+import org.havenapp.neruppu.core.ui.theme.NeruppuAmber
 import org.havenapp.neruppu.core.ui.theme.NeruppuBlue
 import org.havenapp.neruppu.core.ui.theme.NeruppuGreen
 import org.havenapp.neruppu.core.ui.theme.NeruppuOrange
@@ -93,7 +97,11 @@ import org.havenapp.neruppu.core.ui.theme.NeruppuRed
 import org.havenapp.neruppu.core.ui.theme.NeruppuTheme
 import org.havenapp.neruppu.core.ui.theme.TextPrimary
 import org.havenapp.neruppu.core.ui.theme.TextSecondary
+import org.havenapp.neruppu.domain.model.SensorCapabilities
+import org.havenapp.neruppu.domain.util.SensorSensitivity
 import org.havenapp.neruppu.ui.components.ScreenHeader
+import org.havenapp.neruppu.ui.components.SensorCard
+import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(
@@ -103,14 +111,28 @@ fun SettingsScreen(
     onSoundToggle: (Boolean) -> Unit,
     lightEnabled: Boolean,
     onLightToggle: (Boolean) -> Unit,
-    motionSensitivity: Float,
-    onMotionSensitivityChange: (Float) -> Unit,
-    soundThreshold: Float,
-    onSoundThresholdChange: (Float) -> Unit,
+    cameraSensitivityPercent: Int,
+    onCameraSensitivityChange: (Int) -> Unit,
+    microphoneSensitivityPercent: Int,
+    onMicrophoneSensitivityChange: (Int) -> Unit,
+    lightSensitivityPercent: Int = SensorSensitivity.DEFAULT_SENSITIVITY_PERCENT,
+    onLightSensitivityChange: (Int) -> Unit = {},
     pushAlerts: Boolean,
     onPushAlertsToggle: (Boolean) -> Unit,
     savePhotos: Boolean,
     onSavePhotosToggle: (Boolean) -> Unit,
+    capabilities: SensorCapabilities = SensorCapabilities(),
+    calibrationAvailable: Boolean = false,
+    calibrationActive: Boolean = false,
+    onCalibrationToggle: (Boolean) -> Unit = {},
+    isMonitoring: Boolean = false,
+    motionLevel: Double = 0.0,
+    audioLevel: Float = 0f,
+    motionThresholdPercent: Float = 15f,
+    audioThresholdRms: Float = 200f,
+    lightLevel: Float = 0f,
+    lightDeltaLux: Float = 0f,
+    lightThresholdLux: Float = SensorSensitivity.MIN_LIGHT_CHANGE_LUX,
     telegramViewModel: TelegramSettingsViewModel = hiltViewModel(),
     matrixViewModel: MatrixSettingsViewModel = hiltViewModel(),
     deletePasswordViewModel: DeletePasswordSettingsViewModel = hiltViewModel()
@@ -202,52 +224,210 @@ fun SettingsScreen(
             ) {
                 SectionTitle("Sensors")
                 SettingsList {
-                    SettingRow(
-                        icon = Icons.Default.CameraAlt,
-                        label = "Motion detection",
-                        subLabel = "CameraX analysis",
-                        checked = motionEnabled,
-                        onCheckedChange = onMotionToggle
-                    )
-                    SettingRow(
-                        icon = Icons.Default.Mic,
-                        label = "Acoustic monitor",
-                        subLabel = "Mic level tracking",
-                        checked = soundEnabled,
-                        onCheckedChange = onSoundToggle
-                    )
-                    SettingRow(
-                        icon = Icons.Default.WbSunny,
-                        label = "Luminosity",
-                        subLabel = "Ambient light sensor",
-                        checked = lightEnabled,
-                        onCheckedChange = onLightToggle
-                    )
+                    if (capabilities.hasCamera) {
+                        SettingRow(
+                            icon = Icons.Default.CameraAlt,
+                            label = "Motion detection",
+                            subLabel = "CameraX analysis",
+                            checked = motionEnabled,
+                            onCheckedChange = onMotionToggle
+                        )
+                    }
+                    if (capabilities.hasMicrophone) {
+                        SettingRow(
+                            icon = Icons.Default.Mic,
+                            label = "Acoustic monitor",
+                            subLabel = "Mic level tracking",
+                            checked = soundEnabled,
+                            onCheckedChange = onSoundToggle
+                        )
+                    }
+                    if (capabilities.hasLight) {
+                        SettingRow(
+                            icon = Icons.Default.WbSunny,
+                            label = "Luminosity",
+                            subLabel = "Ambient light sensor",
+                            checked = lightEnabled,
+                            onCheckedChange = onLightToggle
+                        )
+                    }
                 }
 
-                SectionTitle("Sensitivity")
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(BackgroundSecondary, RoundedCornerShape(12.dp))
-                        .border(0.5.dp, BorderTertiary, RoundedCornerShape(12.dp))
-                        .padding(12.dp)
-                ) {
-                    SliderWrap(
-                        label = "Motion threshold",
-                        value = motionSensitivity,
-                        onValueChange = onMotionSensitivityChange,
-                        displayValue = if (motionSensitivity < 0.3f) "Low" else if (motionSensitivity < 0.7f) "Medium" else "High",
-                        color = NeruppuOrange
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    SliderWrap(
-                        label = "Sound threshold",
-                        value = soundThreshold,
-                        onValueChange = onSoundThresholdChange,
-                        displayValue = "${(soundThreshold * 100).toInt()} dB",
-                        color = NeruppuBlue
-                    )
+                val showCameraSensitivity = capabilities.hasCamera && motionEnabled
+                val showMicrophoneSensitivity = capabilities.hasMicrophone && soundEnabled
+                val showLightSensitivity = capabilities.hasLight && lightEnabled
+                if (showCameraSensitivity || showMicrophoneSensitivity || showLightSensitivity) {
+                    SectionTitle("Sensitivity")
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(BackgroundSecondary, RoundedCornerShape(12.dp))
+                            .border(0.5.dp, BorderTertiary, RoundedCornerShape(12.dp))
+                            .padding(12.dp)
+                    ) {
+                        if (showCameraSensitivity) {
+                            SliderWrap(
+                                label = "Camera: higher = more sensitive",
+                                value = cameraSensitivityPercent / 100f,
+                                onValueChange = { onCameraSensitivityChange((it * 100).roundToInt().coerceIn(0, 100)) },
+                                displayValue = "$cameraSensitivityPercent %",
+                                color = NeruppuOrange
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            SensitivityPresets(
+                                currentPercent = cameraSensitivityPercent,
+                                onValueChange = onCameraSensitivityChange
+                            )
+                        }
+                        if (showCameraSensitivity && showMicrophoneSensitivity) {
+                            Spacer(modifier = Modifier.height(14.dp))
+                        }
+                        if (showMicrophoneSensitivity) {
+                            SliderWrap(
+                                label = "Microphone: higher = more sensitive",
+                                value = microphoneSensitivityPercent / 100f,
+                                onValueChange = { onMicrophoneSensitivityChange((it * 100).roundToInt().coerceIn(0, 100)) },
+                                displayValue = "$microphoneSensitivityPercent %",
+                                color = NeruppuBlue
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            SensitivityPresets(
+                                currentPercent = microphoneSensitivityPercent,
+                                onValueChange = onMicrophoneSensitivityChange
+                            )
+                        }
+                        if (showLightSensitivity) {
+                            if (showCameraSensitivity || showMicrophoneSensitivity) {
+                                Spacer(modifier = Modifier.height(14.dp))
+                            }
+                            SliderWrap(
+                                label = "Light: higher = more sensitive",
+                                value = lightSensitivityPercent / 100f,
+                                onValueChange = { onLightSensitivityChange((it * 100).roundToInt().coerceIn(0, 100)) },
+                                displayValue = "$lightSensitivityPercent %",
+                                color = NeruppuAmber
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            SensitivityPresets(
+                                currentPercent = lightSensitivityPercent,
+                                onValueChange = onLightSensitivityChange
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+                        OutlinedButton(
+                            onClick = { onCalibrationToggle(!calibrationActive) },
+                            enabled = calibrationAvailable,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                if (calibrationAvailable) NeruppuOrange else BorderTertiary
+                            ),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = NeruppuOrange)
+                        ) {
+                            Icon(
+                                imageVector = if (calibrationActive) Icons.Default.Stop else Icons.Default.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (calibrationActive) "Stop test" else "Test sensitivity",
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+
+                        if (calibrationActive) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            val calibrationCards = buildList {
+                                if (capabilities.hasCamera && motionEnabled) {
+                                    val ratio = if (motionThresholdPercent > 0f) {
+                                        motionLevel.toFloat() / motionThresholdPercent
+                                    } else 0f
+                                    add(
+                                        CalibrationCardData(
+                                            icon = Icons.Default.CameraAlt,
+                                            name = "Motion",
+                                            value = calibrationThresholdText(ratio),
+                                            progress = (ratio / 2f).coerceIn(0f, 1f),
+                                            color = NeruppuOrange
+                                        )
+                                    )
+                                }
+                                if (capabilities.hasMicrophone && soundEnabled) {
+                                    val ratio = if (audioThresholdRms > 0f) {
+                                        audioLevel / audioThresholdRms
+                                    } else 0f
+                                    add(
+                                        CalibrationCardData(
+                                            icon = Icons.Default.Mic,
+                                            name = "Sound",
+                                            value = calibrationThresholdText(ratio),
+                                            progress = (ratio / 2f).coerceIn(0f, 1f),
+                                            color = NeruppuBlue
+                                        )
+                                    )
+                                }
+                                if (capabilities.hasLight && lightEnabled) {
+                                    val ratio = if (lightThresholdLux > 0f) {
+                                        lightDeltaLux / lightThresholdLux
+                                    } else 0f
+                                    add(
+                                        CalibrationCardData(
+                                            icon = Icons.Default.WbSunny,
+                                            name = "Luminosity",
+                                            value = when {
+                                                ratio >= 1f -> "Threshold reached"
+                                                ratio <= 0.01f -> "Stable"
+                                                else -> "${(ratio * 100f).roundToInt()}% of threshold"
+                                            },
+                                            progress = (ratio / 2f).coerceIn(0f, 1f),
+                                            color = NeruppuAmber
+                                        )
+                                    )
+                                }
+                            }
+                            if (calibrationCards.isNotEmpty()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    calibrationCards.chunked(2).forEach { rowCards ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            rowCards.forEach { card ->
+                                                SensorCard(
+                                                    icon = card.icon,
+                                                    name = card.name,
+                                                    value = card.value,
+                                                    progress = card.progress,
+                                                    color = card.color,
+                                                    thresholdFraction = 0.5f,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+                                            if (rowCards.size == 1 && calibrationCards.size > 1) {
+                                                Spacer(modifier = Modifier.weight(1f))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if (capabilities.hasLight && lightEnabled) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = "Current light: ${lightLevel.roundToInt()} lx",
+                                    color = TextSecondary,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                Text(
+                                    text = "Triggers after a ${lightThresholdLux.roundToInt()} lx change",
+                                    color = TextSecondary,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                    }
                 }
 
                 SectionTitle("Notifications")
@@ -674,6 +854,59 @@ fun SettingRow(
 }
 
 @Composable
+private fun SensitivityPresets(
+    currentPercent: Int,
+    onValueChange: (Int) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        listOf(25 to "Low", 50 to "Balanced", 75 to "High").forEach { (value, label) ->
+            val selected = currentPercent == value
+            Surface(
+                onClick = { onValueChange(value) },
+                shape = RoundedCornerShape(16.dp),
+                color = if (selected) NeruppuOrange else Color.Transparent,
+                border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, BorderTertiary),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = label,
+                    color = if (selected) Color.White else TextSecondary,
+                    style = MaterialTheme.typography.labelSmall,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier.padding(vertical = 6.dp)
+                )
+            }
+        }
+        TextButton(
+            onClick = { onValueChange(50) },
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
+        ) {
+            Text(
+                text = "Reset",
+                color = TextSecondary,
+                style = MaterialTheme.typography.labelMedium
+            )
+        }
+    }
+}
+
+private data class CalibrationCardData(
+    val icon: ImageVector,
+    val name: String,
+    val value: String,
+    val progress: Float,
+    val color: Color
+)
+
+private fun calibrationThresholdText(ratio: Float): String =
+    if (ratio >= 1f) "Threshold reached" else "${(ratio * 100f).roundToInt()}% of threshold"
+
+@Composable
 fun SliderWrap(
     label: String,
     value: Float,
@@ -686,7 +919,13 @@ fun SliderWrap(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(label, color = TextSecondary, style = MaterialTheme.typography.labelMedium)
+            Text(
+                text = label,
+                color = TextSecondary,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
             Text(displayValue, color = color, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
         }
         androidx.compose.material3.Slider(
@@ -713,10 +952,10 @@ fun SettingsScreenPreview() {
             onSoundToggle = {},
             lightEnabled = false,
             onLightToggle = {},
-            motionSensitivity = 0.5f,
-            onMotionSensitivityChange = {},
-            soundThreshold = 0.6f,
-            onSoundThresholdChange = {},
+            cameraSensitivityPercent = 50,
+            onCameraSensitivityChange = {},
+            microphoneSensitivityPercent = 50,
+            onMicrophoneSensitivityChange = {},
             pushAlerts = true,
             onPushAlertsToggle = {},
             savePhotos = true,

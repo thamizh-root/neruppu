@@ -25,10 +25,14 @@ import android.hardware.SensorManager
 import android.util.Log
 import io.mockk.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -71,9 +75,8 @@ class AccelerometerDriverTest {
 
         val driver = AccelerometerDriver(context)
         
-        // Start observing in a separate coroutine
         val deferred = async(Dispatchers.Unconfined) {
-            driver.observeMotion(threshold = 12f).first()
+            driver.observeSamples().filter { it.triggered }.first()
         }
 
         // Create a real SensorEvent via reflection because it's a final class with no public constructor
@@ -90,7 +93,7 @@ class AccelerometerDriverTest {
         valuesField.set(event, floatArrayOf(10f, 0f, 0f))
         listenerSlot.captured.onSensorChanged(event)
         
-        // The flow should not have emitted yet
+        // The flow should not have emitted a triggered sample yet
         assert(!deferred.isCompleted)
 
         // Simulate event above threshold
@@ -101,23 +104,58 @@ class AccelerometerDriverTest {
             deferred.await()
         }
 
-        assertEquals(sqrt(200f), result, 0.001f)
-        assertTrue(result > 12f)
+        assertEquals(sqrt(200f), result.magnitude, 0.001f)
+        assertTrue(result.magnitude > 12f)
+        assertTrue(result.triggered)
     }
 
     @Test
-    fun `TC-ACC-03 Batch latency is set to 500ms`() = runTest {
-        every { 
-            sensorManager.registerListener(any(), any(), any(), 500000 as Int) 
+    fun `TC-ACC-02b Movement removes gravity without changing event magnitude`() = runTest {
+        val listenerSlot = slot<SensorEventListener>()
+        every {
+            sensorManager.registerListener(capture(listenerSlot), any(), any(), any() as Int)
+        } returns true
+        every { sensorManager.unregisterListener(any<SensorEventListener>()) } just Runs
+
+        val driver = AccelerometerDriver(context)
+        val samples = async(Dispatchers.Unconfined) {
+            driver.observeSamples().take(2).toList()
+        }
+
+        val constructor = SensorEvent::class.java.getDeclaredConstructor()
+        constructor.isAccessible = true
+        val event = constructor.newInstance()
+        val sensorField = SensorEvent::class.java.getField("sensor")
+        sensorField.set(event, accelerometer)
+        val valuesField = SensorEvent::class.java.getField("values")
+
+        valuesField.set(event, floatArrayOf(0f, 0f, 9.81f))
+        listenerSlot.captured.onSensorChanged(event)
+        valuesField.set(event, floatArrayOf(0f, 0f, 10.31f))
+        listenerSlot.captured.onSensorChanged(event)
+
+        val result = withTimeout(1000) { samples.await() }
+
+        assertEquals(0f, result[0].movementMagnitude, 0.001f)
+        assertEquals(10.31f, result[1].magnitude, 0.001f)
+        assertTrue(result[1].movementMagnitude > 0.2f)
+        assertTrue(result[1].movementMagnitude < 1f)
+        assertFalse(result[1].triggered)
+    }
+
+    @Test
+    fun `TC-ACC-03 Live report latency is 100ms`() = runTest {
+        every {
+            sensorManager.registerListener(any(), any(), any(), AccelerometerDriver.LIVE_REPORT_LATENCY_US)
         } returns true
         every { sensorManager.unregisterListener(any<SensorEventListener>()) } just Runs
 
         val driver = AccelerometerDriver(context)
         val job = launch(Dispatchers.Unconfined) {
-            driver.observeMotion().first()
+            driver.observeSamples().first()
         }
         
-        verify { sensorManager.registerListener(any(), any(), any(), 500000 as Int) }
+        verify { sensorManager.registerListener(any(), any(), any(), AccelerometerDriver.LIVE_REPORT_LATENCY_US) }
         job.cancel()
     }
 }
