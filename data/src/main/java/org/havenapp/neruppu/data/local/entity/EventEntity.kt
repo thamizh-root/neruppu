@@ -20,6 +20,7 @@ package org.havenapp.neruppu.data.local.entity
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import org.havenapp.neruppu.domain.model.Event
+import org.havenapp.neruppu.domain.model.MediaDeletionReason
 import org.havenapp.neruppu.domain.model.SensorType
 import org.havenapp.neruppu.domain.model.UploadStatus
 import java.time.Instant
@@ -35,7 +36,10 @@ data class EventEntity(
     val uploadStatusValue: Int = 1,
     val uploadTarget: String? = null,
     val uploadedAt: Long? = null,
-    val failureReason: String? = null
+    val failureReason: String? = null,
+    val photoDeletedReason: Int = 0,
+    val videoDeletedReason: Int = 0,
+    val audioDeletedReason: Int = 0
 ) {
     val uploadStatus: UploadStatus get() = when (uploadStatusValue) {
         1 -> UploadStatus.PENDING
@@ -55,7 +59,10 @@ fun EventEntity.toDomain(): Event = Event(
     uploadStatus = uploadStatus,
     uploadTarget = uploadTarget,
     uploadedAt = uploadedAt,
-    failureReason = failureReason
+    failureReason = failureReason,
+    photoDeletedReason = deletionReasonFromDb(photoDeletedReason),
+    videoDeletedReason = deletionReasonFromDb(videoDeletedReason),
+    audioDeletedReason = deletionReasonFromDb(audioDeletedReason)
 )
 
 fun Event.toEntity(): EventEntity = EventEntity(
@@ -72,5 +79,20 @@ fun Event.toEntity(): EventEntity = EventEntity(
     },
     uploadTarget = uploadTarget,
     uploadedAt = uploadedAt,
-    failureReason = failureReason
+    failureReason = failureReason,
+    photoDeletedReason = photoDeletedReason.toDbValue(),
+    videoDeletedReason = videoDeletedReason.toDbValue(),
+    audioDeletedReason = audioDeletedReason.toDbValue()
 )
+
+private fun deletionReasonFromDb(value: Int): MediaDeletionReason = when (value) {
+    1 -> MediaDeletionReason.MANUAL
+    2 -> MediaDeletionReason.AUTOMATIC
+    else -> MediaDeletionReason.NONE
+}
+
+private fun MediaDeletionReason.toDbValue(): Int = when (this) {
+    MediaDeletionReason.NONE -> 0
+    MediaDeletionReason.MANUAL -> 1
+    MediaDeletionReason.AUTOMATIC -> 2
+}
