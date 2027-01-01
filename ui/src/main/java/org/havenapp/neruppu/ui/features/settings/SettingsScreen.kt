@@ -372,7 +372,7 @@ fun SettingsScreen(
                                 ) {
                                     Text(
                                         text = VideoDuration.label(seconds),
-                                        color = if (selected) Color.White else TextPrimary,
+                                        color = if (selected) Color.White else TextSecondary,
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,

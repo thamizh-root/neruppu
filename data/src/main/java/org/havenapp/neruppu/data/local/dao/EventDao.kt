@@ -47,6 +47,9 @@ interface EventDao {
     @androidx.room.Update
     suspend fun updateEvent(event: EventEntity)
 
+    @Query("SELECT * FROM events WHERE mediaUri IS NOT NULL OR videoUri IS NOT NULL ORDER BY timestamp DESC")
+    fun observeEvidenceEvents(): Flow<List<EventEntity>>
+
     @Query("SELECT * FROM events")
     suspend fun getAllEvents(): List<EventEntity>
 

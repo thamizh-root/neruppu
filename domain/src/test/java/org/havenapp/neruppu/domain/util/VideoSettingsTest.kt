@@ -40,7 +40,7 @@ class VideoSettingsTest {
     }
 
     @Test
-    fun `TC-VIDEO-03 all-sensor-events scope captures only camera and sensor events`() {
+    fun `TC-VIDEO-03 all-sensor-events scope captures sensors and charger`() {
         assertTrue(VideoCapturePolicy.shouldCapture(SensorType.CAMERA_MOTION, true, VideoCaptureScope.ALL_SENSOR_EVENTS))
         assertTrue(VideoCapturePolicy.shouldCapture(SensorType.MICROPHONE, true, VideoCaptureScope.ALL_SENSOR_EVENTS))
         assertTrue(VideoCapturePolicy.shouldCapture(SensorType.ACCELEROMETER, true, VideoCaptureScope.ALL_SENSOR_EVENTS))

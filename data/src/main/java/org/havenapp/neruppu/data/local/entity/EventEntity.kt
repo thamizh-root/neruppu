@@ -94,7 +94,7 @@ private fun deletionReasonFromDb(value: Int): MediaDeletionReason = when (value)
     else -> MediaDeletionReason.NONE
 }
 
-private fun MediaDeletionReason.toDbValue(): Int = when (this) {
+fun MediaDeletionReason.toDbValue(): Int = when (this) {
     MediaDeletionReason.NONE -> 0
     MediaDeletionReason.MANUAL -> 1
     MediaDeletionReason.AUTOMATIC -> 2
