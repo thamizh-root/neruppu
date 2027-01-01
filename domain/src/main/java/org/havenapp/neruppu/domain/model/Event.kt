@@ -25,6 +25,12 @@ enum class UploadStatus {
     FAILED
 }
 
+enum class MediaDeletionReason {
+    NONE,
+    MANUAL,
+    AUTOMATIC
+}
+
 data class Event(
     val id: Long = 0,
     val timestamp: Instant = Instant.now(),
@@ -32,10 +38,14 @@ data class Event(
     val description: String,
     val mediaUri: String? = null,
     val audioUri: String? = null,
+    val videoUri: String? = null,
     val uploadStatus: UploadStatus = UploadStatus.PENDING,
     val uploadTarget: String? = null,
     val uploadedAt: Long? = null,
-    val failureReason: String? = null
+    val failureReason: String? = null,
+    val photoDeletedReason: MediaDeletionReason = MediaDeletionReason.NONE,
+    val videoDeletedReason: MediaDeletionReason = MediaDeletionReason.NONE,
+    val audioDeletedReason: MediaDeletionReason = MediaDeletionReason.NONE
 )
 
 enum class SensorType {

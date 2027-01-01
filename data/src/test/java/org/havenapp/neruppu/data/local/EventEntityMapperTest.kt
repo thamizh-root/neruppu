@@ -39,6 +39,7 @@ class EventEntityMapperTest {
             description = "Motion detected",
             mediaUri = "/path/to/image.jpg",
             audioUri = "/path/to/audio.mp4",
+            videoUri = "/path/to/video.mp4",
             uploadStatusValue = 2,
             uploadTarget = "TELEGRAM",
             uploadedAt = 1234567890L,
@@ -53,6 +54,7 @@ class EventEntityMapperTest {
         assertEquals("Motion detected", domain.description)
         assertEquals("/path/to/image.jpg", domain.mediaUri)
         assertEquals("/path/to/audio.mp4", domain.audioUri)
+        assertEquals("/path/to/video.mp4", domain.videoUri)
         assertEquals(UploadStatus.UPLOADED, domain.uploadStatus)
         assertEquals("TELEGRAM", domain.uploadTarget)
         assertEquals(1234567890L, domain.uploadedAt)
@@ -69,6 +71,7 @@ class EventEntityMapperTest {
             description = "Light change",
             mediaUri = null,
             audioUri = null,
+            videoUri = "/path/to/video.mp4",
             uploadStatus = UploadStatus.FAILED,
             uploadTarget = "MATRIX",
             uploadedAt = null,
@@ -83,6 +86,7 @@ class EventEntityMapperTest {
         assertEquals("Light change", entity.description)
         assertNull(entity.mediaUri)
         assertNull(entity.audioUri)
+        assertEquals("/path/to/video.mp4", entity.videoUri)
         assertEquals(3, entity.uploadStatusValue)
         assertEquals("MATRIX", entity.uploadTarget)
         assertNull(entity.uploadedAt)
