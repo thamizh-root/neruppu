@@ -17,21 +17,26 @@
 
 package org.havenapp.neruppu.domain.model
 
+import org.havenapp.neruppu.domain.util.AlertContentSettings
+
 sealed class AlertPayload {
     abstract val sensorType: SensorType
     abstract val message: String
     abstract val timestamp: Long
+    abstract val settings: AlertContentSettings?
 
     data class TextAlert(
         override val sensorType: SensorType,
         override val message: String,
-        override val timestamp: Long
+        override val timestamp: Long,
+        override val settings: AlertContentSettings? = null
     ) : AlertPayload()
 
     data class MediaAlert(
         override val sensorType: SensorType,
         override val message: String,
         val mediaFile: MediaFile,
-        override val timestamp: Long
+        override val timestamp: Long,
+        override val settings: AlertContentSettings? = null
     ) : AlertPayload()
 }

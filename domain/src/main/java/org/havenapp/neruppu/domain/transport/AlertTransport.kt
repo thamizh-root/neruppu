@@ -21,6 +21,7 @@ import org.havenapp.neruppu.domain.model.AlertPayload
 
 interface AlertTransport {
     val isConfigured: Boolean
+    val attachesMedia: Boolean
     suspend fun send(payload: AlertPayload): Result<Unit>
     suspend fun testConnection(): Result<Unit>
 }

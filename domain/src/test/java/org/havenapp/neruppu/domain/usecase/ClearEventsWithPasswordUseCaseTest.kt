@@ -21,6 +21,7 @@ import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import org.havenapp.neruppu.domain.model.AlertTarget
 import org.havenapp.neruppu.domain.model.Event
 import org.havenapp.neruppu.domain.model.UploadStatus
 import org.havenapp.neruppu.domain.repository.DeletePasswordRepository
@@ -139,6 +140,10 @@ class ClearEventsWithPasswordUseCaseTest {
         }
 
         override suspend fun getPendingUploadEvents(limit: Int): List<Event> = emptyList()
+
+        override suspend fun getLastEventTimestamp(): Long? = null
+
+        override fun observeLatestUploadError(target: AlertTarget): Flow<String?> = flowOf(null)
     }
 
     private object FailingSensorRepository : SensorRepository {
@@ -156,5 +161,9 @@ class ClearEventsWithPasswordUseCaseTest {
         override suspend fun clearEvents(deleteFiles: Boolean) = throw IllegalStateException("clear failed")
 
         override suspend fun getPendingUploadEvents(limit: Int): List<Event> = emptyList()
+
+        override suspend fun getLastEventTimestamp(): Long? = null
+
+        override fun observeLatestUploadError(target: AlertTarget): Flow<String?> = flowOf(null)
     }
 }

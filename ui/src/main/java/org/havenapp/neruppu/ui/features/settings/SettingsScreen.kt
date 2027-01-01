@@ -17,6 +17,10 @@
 
 package org.havenapp.neruppu.ui.features.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -62,6 +66,8 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -76,6 +82,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -93,7 +100,16 @@ import org.havenapp.neruppu.core.ui.theme.NeruppuRed
 import org.havenapp.neruppu.core.ui.theme.NeruppuTheme
 import org.havenapp.neruppu.core.ui.theme.TextPrimary
 import org.havenapp.neruppu.core.ui.theme.TextSecondary
+import org.havenapp.neruppu.domain.model.AlertTarget
+import org.havenapp.neruppu.domain.util.NtfyConfig
 import org.havenapp.neruppu.ui.components.ScreenHeader
+
+
+private fun integrationErrorFor(realError: String?, testStatus: TestStatus?): String? {
+    realError?.takeIf { it.isNotBlank() }?.let { return it }
+    val status = testStatus?.takeIf { !it.success } ?: return null
+    return status.error?.takeIf { it.isNotBlank() } ?: "Connection failed"
+}
 
 @Composable
 fun SettingsScreen(
@@ -113,17 +129,30 @@ fun SettingsScreen(
     onSavePhotosToggle: (Boolean) -> Unit,
     telegramViewModel: TelegramSettingsViewModel = hiltViewModel(),
     matrixViewModel: MatrixSettingsViewModel = hiltViewModel(),
+    ntfyViewModel: NtfySettingsViewModel = hiltViewModel(),
+    integrationsViewModel: IntegrationsViewModel = hiltViewModel(),
     deletePasswordViewModel: DeletePasswordSettingsViewModel = hiltViewModel()
 ) {
 
     val telegramUiState by telegramViewModel.uiState.collectAsState()
     val matrixUiState by matrixViewModel.uiState.collectAsState()
+    val ntfyUiState by ntfyViewModel.uiState.collectAsState()
+    val activeTarget by integrationsViewModel.activeTarget.collectAsState()
+    val uploadErrors by integrationsViewModel.uploadErrors.collectAsState()
     val deletePasswordUiState by deletePasswordViewModel.uiState.collectAsState()
 
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showTelegramConfig by remember { mutableStateOf(false) }
     var showMatrixConfig by remember { mutableStateOf(false) }
+    var showNtfyConfig by remember { mutableStateOf(false) }
+    val closeIntegration: (AlertTarget, Boolean, TestStatus?, () -> Unit) -> Unit = { target, saved, testStatus, hide ->
+        if (shouldActivateIntegrationOnClose(saved, testStatus)) {
+            integrationsViewModel.setIntegrationActive(target, true)
+        }
+        hide()
+    }
     var showSetupPasswordDialog by remember { mutableStateOf(false) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showRemovePasswordDialog by remember { mutableStateOf(false) }
@@ -179,6 +208,29 @@ fun SettingsScreen(
             value = matrixUiState.accessToken,
             onValueChange = matrixViewModel::onTokenChange,
             isPassword = true
+        )
+    )
+
+    val ntfyFields = listOf(
+        IntegrationField(
+            label = "Server URL",
+            placeholder = "https://ntfy.sh",
+            value = ntfyUiState.serverUrl,
+            onValueChange = ntfyViewModel::onServerUrlChange
+        ),
+        IntegrationField(
+            label = "Access token (optional)",
+            placeholder = "tk_...",
+            value = ntfyUiState.accessToken,
+            onValueChange = ntfyViewModel::onTokenChange,
+            isPassword = true,
+            helperText = NtfyConfig.TOKEN_HELP
+        ),
+        IntegrationField(
+            label = "Topic",
+            placeholder = "my-topic",
+            value = ntfyUiState.topic,
+            onValueChange = ntfyViewModel::onTopicChange
         )
     )
 
@@ -280,15 +332,30 @@ fun SettingsScreen(
                 SettingsList {
                     IntegrationSettingRow(
                         icon = Icons.Default.Send,
-                        label = "Telegram Alerts",
+                        label = "Telegram alerts",
                         isConfigured = telegramUiState.isSaved,
+                        isActive = activeTarget == AlertTarget.TELEGRAM,
+                        errorText = integrationErrorFor(uploadErrors[AlertTarget.TELEGRAM], telegramUiState.testStatus),
+                        onActiveChange = { integrationsViewModel.setIntegrationActive(AlertTarget.TELEGRAM, it) },
                         onClick = { showTelegramConfig = true }
                     )
                     IntegrationSettingRow(
                         icon = Icons.Default.Message,
-                        label = "Matrix Alerts",
+                        label = "Matrix alerts",
                         isConfigured = matrixUiState.isSaved,
+                        isActive = activeTarget == AlertTarget.MATRIX,
+                        errorText = integrationErrorFor(uploadErrors[AlertTarget.MATRIX], matrixUiState.testStatus),
+                        onActiveChange = { integrationsViewModel.setIntegrationActive(AlertTarget.MATRIX, it) },
                         onClick = { showMatrixConfig = true }
+                    )
+                    IntegrationSettingRow(
+                        icon = Icons.Default.Notifications,
+                        label = "ntfy alerts",
+                        isConfigured = ntfyUiState.isSaved,
+                        isActive = activeTarget == AlertTarget.NTFY,
+                        errorText = integrationErrorFor(uploadErrors[AlertTarget.NTFY], ntfyUiState.testStatus),
+                        onActiveChange = { integrationsViewModel.setIntegrationActive(AlertTarget.NTFY, it) },
+                        onClick = { showNtfyConfig = true }
                     )
                 }
             }
@@ -397,7 +464,11 @@ fun SettingsScreen(
     IntegrationConfigPopup(
         integrationType = IntegrationType.TELEGRAM,
         isVisible = showTelegramConfig,
-        onDismiss = { showTelegramConfig = false },
+        onDismiss = {
+            closeIntegration(AlertTarget.TELEGRAM, telegramUiState.isSaved, telegramUiState.testStatus) {
+                showTelegramConfig = false
+            }
+        },
         uiState = telegramUiState,
         actions = telegramViewModel,
         fields = telegramFields,
@@ -407,11 +478,44 @@ fun SettingsScreen(
     IntegrationConfigPopup(
         integrationType = IntegrationType.MATRIX,
         isVisible = showMatrixConfig,
-        onDismiss = { showMatrixConfig = false },
+        onDismiss = {
+            closeIntegration(AlertTarget.MATRIX, matrixUiState.isSaved, matrixUiState.testStatus) {
+                showMatrixConfig = false
+            }
+        },
         uiState = matrixUiState,
         actions = matrixViewModel,
         fields = matrixFields,
         descriptionText = "Provide Matrix credentials to receive real-time alerts on other devices."
+    )
+
+    IntegrationConfigPopup(
+        integrationType = IntegrationType.NTFY,
+        isVisible = showNtfyConfig,
+        onDismiss = {
+            closeIntegration(AlertTarget.NTFY, ntfyUiState.isSaved, ntfyUiState.testStatus) {
+                showNtfyConfig = false
+            }
+        },
+        uiState = ntfyUiState,
+        actions = ntfyViewModel,
+        fields = ntfyFields,
+        descriptionText = "Configure an ntfy server and topic to receive alerts. Subscribe to the same topic in the ntfy app or any compatible client. An access token is optional and only needed for private topics on an ntfy account.",
+        ntfyExtras = NtfyPopupExtras(
+            attachMedia = ntfyUiState.attachMedia,
+            onAttachMediaChange = ntfyViewModel::onAttachMediaChange,
+            onGenerateTopic = ntfyViewModel::generateTopic,
+            onCopyTopic = {
+                val topic = ntfyUiState.topic.trim()
+                if (topic.isNotEmpty()) {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("ntfy topic", topic))
+                    Toast.makeText(context, "Topic copied", Toast.LENGTH_SHORT).show()
+                }
+            },
+            canCopyTopic = ntfyUiState.topic.isNotBlank()
+        ),
+        showMockMessage = false
     )
 }
 
@@ -576,6 +680,9 @@ fun IntegrationSettingRow(
     icon: ImageVector,
     label: String,
     isConfigured: Boolean,
+    isActive: Boolean = false,
+    errorText: String? = null,
+    onActiveChange: (Boolean) -> Unit = {},
     onClick: () -> Unit
 ) {
     Row(
@@ -597,11 +704,41 @@ fun IntegrationSettingRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(label, color = TextPrimary, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             Text(
-                if (isConfigured) "Configured" else "Not configured",
-                color = if (isConfigured) NeruppuGreen else TextSecondary,
+                when {
+                    !isConfigured -> "Not configured · Tap to set up"
+                    isActive -> "Active"
+                    else -> "Configured · Inactive"
+                },
+                color = if (isActive) NeruppuGreen else TextSecondary,
                 style = MaterialTheme.typography.bodySmall
             )
+            if (!errorText.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = errorText,
+                    color = NeruppuRed,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+            }
         }
+        Switch(
+            checked = isActive,
+            onCheckedChange = { checked ->
+                if (isConfigured) onActiveChange(checked) else onClick()
+            },
+            modifier = Modifier.scale(0.8f),
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = NeruppuOrange,
+                uncheckedThumbColor = TextSecondary,
+                uncheckedTrackColor = BackgroundSecondary,
+                uncheckedBorderColor = BorderTertiary,
+                disabledCheckedTrackColor = NeruppuOrange.copy(alpha = 0.4f)
+            )
+        )
+        Spacer(modifier = Modifier.width(4.dp))
         Icon(
             Icons.Default.ChevronRight,
             contentDescription = null,

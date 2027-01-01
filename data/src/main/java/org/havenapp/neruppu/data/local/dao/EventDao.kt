@@ -59,6 +59,13 @@ interface EventDao {
     @Query("SELECT * FROM events WHERE uploadStatusValue IN (1, 3) ORDER BY timestamp ASC LIMIT :limit")
     suspend fun getPendingUploadEvents(limit: Int): List<EventEntity>
 
+    @Query("""
+        SELECT * FROM events
+        WHERE uploadTarget = :target AND uploadStatusValue IN (2, 3)
+        ORDER BY timestamp DESC LIMIT 1
+    """)
+    fun observeLatestUploadOutcome(target: String): Flow<EventEntity?>
+
     @Query("SELECT * FROM events ORDER BY timestamp DESC LIMIT 1")
     suspend fun getLastEventEntity(): EventEntity?
 

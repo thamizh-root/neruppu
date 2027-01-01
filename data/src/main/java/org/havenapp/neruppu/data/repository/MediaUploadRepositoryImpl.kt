@@ -22,8 +22,10 @@ import org.havenapp.neruppu.data.BuildConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.havenapp.neruppu.data.ntfy.NtfyActiveSensors
 import org.havenapp.neruppu.data.worker.MediaUploadWorker
 import org.havenapp.neruppu.domain.di.MatrixTransport
+import org.havenapp.neruppu.domain.di.NtfyTransport
 import org.havenapp.neruppu.domain.di.TelegramTransport
 import org.havenapp.neruppu.domain.model.AlertPayload
 import org.havenapp.neruppu.domain.model.AlertTarget
@@ -34,6 +36,7 @@ import org.havenapp.neruppu.domain.repository.AlertTargetRepository
 import org.havenapp.neruppu.domain.repository.MediaUploadRepository
 import org.havenapp.neruppu.domain.repository.SensorRepository
 import org.havenapp.neruppu.domain.transport.AlertTransport
+import org.havenapp.neruppu.domain.util.AlertContentSettings
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -44,7 +47,8 @@ class MediaUploadRepositoryImpl @Inject constructor(
     private val sensorRepository: SensorRepository,
     private val alertTargetRepository: AlertTargetRepository,
     @TelegramTransport private val telegramTransport: AlertTransport,
-    @MatrixTransport private val matrixTransport: AlertTransport
+    @MatrixTransport private val matrixTransport: AlertTransport,
+    @NtfyTransport private val ntfyTransport: AlertTransport
 ) : MediaUploadRepository {
 
     override suspend fun enqueueUpload(eventId: Long) {
@@ -71,6 +75,7 @@ class MediaUploadRepositoryImpl @Inject constructor(
             val transport = when (target) {
                 AlertTarget.TELEGRAM -> telegramTransport
                 AlertTarget.MATRIX -> matrixTransport
+                AlertTarget.NTFY -> ntfyTransport
                 AlertTarget.NONE -> null
             }
 
@@ -79,6 +84,35 @@ class MediaUploadRepositoryImpl @Inject constructor(
             }
 
             var uploadSucceeded = true
+            if (target == AlertTarget.NTFY && !transport.attachesMedia) {
+                val payload = AlertPayload.TextAlert(
+                    sensorType = event.sensorType,
+                    message = event.description,
+                    timestamp = event.timestamp.toEpochMilli(),
+                    settings = settingsFor(mediaUploadEnabled = runCatching { transport.attachesMedia }.getOrDefault(true))
+                )
+                val result = transport.send(payload)
+                if (result.isFailure) {
+                    hasFailure = true
+                    val error = result.exceptionOrNull()?.message ?: "Unknown error"
+                    sensorRepository.updateEventUploadStatus(
+                        eventId = event.id,
+                        status = UploadStatus.FAILED,
+                        target = target.name,
+                        uploadedAt = null,
+                        failureReason = "Text upload failed: $error"
+                    )
+                } else {
+                    sensorRepository.updateEventUploadStatus(
+                        eventId = event.id,
+                        status = UploadStatus.UPLOADED,
+                        target = target.name,
+                        uploadedAt = System.currentTimeMillis(),
+                        failureReason = null
+                    )
+                }
+                return@forEach
+            }
 
             // Upload image first (if present)
             if (event.mediaUri != null) {
@@ -104,7 +138,8 @@ class MediaUploadRepositoryImpl @Inject constructor(
                             sizeBytes = file.length(),
                             timestamp = event.timestamp.toEpochMilli()
                         ),
-                        timestamp = event.timestamp.toEpochMilli()
+                        timestamp = event.timestamp.toEpochMilli(),
+                        settings = settingsFor(mediaUploadEnabled = runCatching { transport.attachesMedia }.getOrDefault(true))
                     )
 
                     val result = transport.send(payload)
@@ -119,7 +154,7 @@ class MediaUploadRepositoryImpl @Inject constructor(
                             uploadedAt = null,
                             failureReason = "Image upload failed: $error"
                         )
-                    } else {
+                    } else if (target != AlertTarget.NTFY) {
                         deleteMediaFile(mediaUri)
                     }
                 }
@@ -149,7 +184,8 @@ class MediaUploadRepositoryImpl @Inject constructor(
                             sizeBytes = file.length(),
                             timestamp = event.timestamp.toEpochMilli()
                         ),
-                        timestamp = event.timestamp.toEpochMilli()
+                        timestamp = event.timestamp.toEpochMilli(),
+                        settings = settingsFor(mediaUploadEnabled = runCatching { transport.attachesMedia }.getOrDefault(true))
                     )
 
                     val result = transport.send(payload)
@@ -164,7 +200,7 @@ class MediaUploadRepositoryImpl @Inject constructor(
                             uploadedAt = null,
                             failureReason = "Audio upload failed: $error"
                         )
-                    } else {
+                    } else if (target != AlertTarget.NTFY) {
                         deleteMediaFile(audioUri)
                     }
                 }
@@ -175,9 +211,22 @@ class MediaUploadRepositoryImpl @Inject constructor(
                 val payload = AlertPayload.TextAlert(
                     sensorType = event.sensorType,
                     message = event.description,
-                    timestamp = event.timestamp.toEpochMilli()
+                    timestamp = event.timestamp.toEpochMilli(),
+                    settings = settingsFor(mediaUploadEnabled = runCatching { transport.attachesMedia }.getOrDefault(true))
                 )
-                transport.send(payload)
+                val result = transport.send(payload)
+                if (target == AlertTarget.NTFY && result.isFailure) {
+                    hasFailure = true
+                    uploadSucceeded = false
+                    val error = result.exceptionOrNull()?.message ?: "Unknown error"
+                    sensorRepository.updateEventUploadStatus(
+                        eventId = event.id,
+                        status = UploadStatus.FAILED,
+                        target = target.name,
+                        uploadedAt = null,
+                        failureReason = "Text upload failed: $error"
+                    )
+                }
             }
 
             // Mark as uploaded if all succeeded
@@ -193,6 +242,18 @@ class MediaUploadRepositoryImpl @Inject constructor(
         }
 
         !hasFailure
+    }
+
+    private fun settingsFor(mediaUploadEnabled: Boolean): AlertContentSettings = runCatching {
+        val sensors = NtfyActiveSensors(context)
+        AlertContentSettings(
+            activeSensors = sensors.enabledLabels(),
+            recordingDetails = sensors.recordingDetails(),
+            mediaUploadEnabled = mediaUploadEnabled,
+            cooldownSeconds = sensors.cooldownSeconds()
+        )
+    }.getOrElse {
+        AlertContentSettings(emptyList(), emptyList(), mediaUploadEnabled, 0)
     }
 
     private fun guessMimeType(path: String): String {
