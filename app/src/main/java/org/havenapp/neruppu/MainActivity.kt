@@ -45,11 +45,16 @@ import androidx.compose.ui.unit.sp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import org.havenapp.neruppu.core.ui.theme.BackgroundSecondary
 import org.havenapp.neruppu.core.ui.theme.NeruppuOrange
 import org.havenapp.neruppu.core.ui.theme.NeruppuTheme
 import org.havenapp.neruppu.core.ui.theme.TextPrimary
 import org.havenapp.neruppu.core.ui.theme.TextSecondary
+import org.havenapp.neruppu.domain.repository.MediaStorageRepository
+import org.havenapp.neruppu.domain.util.MediaStorageLimit
 import org.havenapp.neruppu.service.MonitoringService
 import org.havenapp.neruppu.ui.features.dashboard.DashboardScreen
 import org.havenapp.neruppu.ui.features.logs.LogsScreen
@@ -57,9 +62,13 @@ import org.havenapp.neruppu.ui.features.logs.LogsViewModel
 import org.havenapp.neruppu.ui.features.permission.PermissionScreen
 import org.havenapp.neruppu.ui.features.settings.SettingsScreen
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    @Inject
+    lateinit var mediaStorageRepository: MediaStorageRepository
 
     private val monitoringService = mutableStateOf<MonitoringService?>(null)
     private var isBound = false
@@ -195,6 +204,43 @@ class MainActivity : ComponentActivity() {
         var pushAlerts by remember { mutableStateOf(prefs.getBoolean("push_alerts", true)) }
         var savePhotos by remember { mutableStateOf(prefs.getBoolean("save_photos", true)) }
         var useFrontCamera by remember { mutableStateOf(prefs.getBoolean("use_front_camera", false)) }
+        var storageLimitMb by remember {
+            mutableStateOf(
+                MediaStorageLimit.sanitize(
+                    prefs.getInt(MediaStorageLimit.PREF_STORAGE_LIMIT_MB, MediaStorageLimit.DEFAULT_MB)
+                )
+            )
+        }
+        var autoDeleteEnabled by remember {
+            mutableStateOf(
+                prefs.getBoolean(MediaStorageLimit.PREF_AUTO_DELETE, MediaStorageLimit.DEFAULT_AUTO_DELETE)
+            )
+        }
+        var storageUsedBytes by remember { mutableStateOf(0L) }
+        val activityScope = rememberCoroutineScope()
+
+        LaunchedEffect(Unit) {
+            runCatching {
+                mediaStorageRepository.cleanupOrphanedMedia()
+                if (autoDeleteEnabled) {
+                    mediaStorageRepository.enforceStorageLimit(MediaStorageLimit.bytesFor(storageLimitMb))
+                }
+            }
+            storageUsedBytes = runCatching {
+                mediaStorageRepository.getStorageUsageBytes()
+            }.getOrDefault(0L)
+        }
+
+        LaunchedEffect(selectedTab, storageLimitMb) {
+            if (selectedTab == 2) {
+                while (isActive) {
+                    storageUsedBytes = runCatching {
+                        mediaStorageRepository.getStorageUsageBytes()
+                    }.getOrDefault(0L)
+                    delay(2000L)
+                }
+            }
+        }
 
         Scaffold(
             bottomBar = {
@@ -336,7 +382,43 @@ class MainActivity : ComponentActivity() {
                             onSavePhotosToggle = {
                                 savePhotos = it
                                 prefs.edit().putBoolean("save_photos", it).apply()
-                            }
+                            },
+                            autoDeleteEnabled = autoDeleteEnabled,
+                            onAutoDeleteToggle = { enabled ->
+                                autoDeleteEnabled = enabled
+                                prefs.edit().putBoolean(MediaStorageLimit.PREF_AUTO_DELETE, enabled).apply()
+                                if (enabled) {
+                                    activityScope.launch {
+                                        runCatching {
+                                            mediaStorageRepository.enforceStorageLimit(
+                                                MediaStorageLimit.bytesFor(storageLimitMb)
+                                            )
+                                        }
+                                        storageUsedBytes = runCatching {
+                                            mediaStorageRepository.getStorageUsageBytes()
+                                        }.getOrDefault(storageUsedBytes)
+                                    }
+                                }
+                            },
+                            storageLimitMb = storageLimitMb,
+                            onStorageLimitChange = { requested ->
+                                val sanitized = MediaStorageLimit.sanitize(requested)
+                                storageLimitMb = sanitized
+                                prefs.edit().putInt(MediaStorageLimit.PREF_STORAGE_LIMIT_MB, sanitized).apply()
+                                if (autoDeleteEnabled) {
+                                    activityScope.launch {
+                                        runCatching {
+                                            mediaStorageRepository.enforceStorageLimit(
+                                                MediaStorageLimit.bytesFor(sanitized)
+                                            )
+                                        }
+                                        storageUsedBytes = runCatching {
+                                            mediaStorageRepository.getStorageUsageBytes()
+                                        }.getOrDefault(storageUsedBytes)
+                                    }
+                                }
+                            },
+                            storageUsedBytes = storageUsedBytes
                         )
                     }
                 }
