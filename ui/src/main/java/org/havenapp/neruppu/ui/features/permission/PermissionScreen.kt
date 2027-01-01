@@ -67,13 +67,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import org.havenapp.neruppu.core.ui.theme.BackgroundSecondary
-import org.havenapp.neruppu.core.ui.theme.NeruppuGreen
-import org.havenapp.neruppu.core.ui.theme.NeruppuOrange
-import org.havenapp.neruppu.core.ui.theme.NeruppuRed
-import org.havenapp.neruppu.core.ui.theme.TextPrimary
-import org.havenapp.neruppu.core.ui.theme.TextSecondary
 import org.havenapp.neruppu.ui.R
+import org.havenapp.neruppu.core.ui.theme.*
 
 @Composable
 fun PermissionScreen(
@@ -133,7 +128,7 @@ fun PermissionScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(BackgroundSecondary)
+            .background(Neruppu.colors.surface)
             .verticalScroll(rememberScrollState())
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -144,7 +139,7 @@ fun PermissionScreen(
             imageVector = Icons.Default.CameraAlt,
             contentDescription = null,
             modifier = Modifier.size(80.dp),
-            tint = NeruppuOrange
+            tint = Neruppu.colors.orange
         )
 
         Spacer(modifier = Modifier.height(32.dp))
@@ -152,7 +147,7 @@ fun PermissionScreen(
         Text(
             text = stringResource(R.string.permission_title),
             style = MaterialTheme.typography.headlineSmall,
-            color = TextPrimary,
+            color = Neruppu.colors.textPrimary,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center
         )
@@ -162,7 +157,7 @@ fun PermissionScreen(
         Text(
             text = stringResource(R.string.permission_message),
             style = MaterialTheme.typography.bodyMedium,
-            color = TextSecondary,
+            color = Neruppu.colors.textSecondary,
             textAlign = TextAlign.Center
         )
 
@@ -196,12 +191,12 @@ fun PermissionScreen(
                     imageVector = Icons.Default.Error,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
-                    tint = NeruppuRed
+                    tint = Neruppu.colors.red
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = stringResource(R.string.permission_open_settings),
-                    color = NeruppuRed,
+                    color = Neruppu.colors.red,
                     style = MaterialTheme.typography.labelLarge
                 )
             }
@@ -212,7 +207,7 @@ fun PermissionScreen(
             onClick = { launcher.launch(requiredPermissions) },
             modifier = Modifier.fillMaxWidth(),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = NeruppuOrange),
+            colors = ButtonDefaults.buttonColors(containerColor = Neruppu.colors.orange),
             contentPadding = PaddingValues(16.dp)
         ) {
             Text(
@@ -275,7 +270,7 @@ private fun PermissionRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color.White, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+            .background(Neruppu.colors.surface, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
             .padding(16.dp)
     ) {
         Row(
@@ -286,7 +281,7 @@ private fun PermissionRow(
                 modifier = Modifier
                     .size(40.dp)
                     .background(
-                        NeruppuOrange.copy(alpha = 0.1f),
+                        Neruppu.colors.orange.copy(alpha = 0.1f),
                         androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
                     ),
                 contentAlignment = Alignment.Center
@@ -295,7 +290,7 @@ private fun PermissionRow(
                     imageVector = icon,
                     contentDescription = null,
                     modifier = Modifier.size(20.dp),
-                    tint = NeruppuOrange
+                    tint = Neruppu.colors.orange
                 )
             }
 
@@ -307,7 +302,7 @@ private fun PermissionRow(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleSmall,
-                        color = TextPrimary,
+                        color = Neruppu.colors.textPrimary,
                         fontWeight = FontWeight.SemiBold
                     )
                     if (statusIcon != null) {
@@ -315,7 +310,7 @@ private fun PermissionRow(
                             imageVector = statusIcon,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
-                            tint = NeruppuGreen
+                            tint = Neruppu.colors.green
                         )
                     }
                 }
@@ -323,7 +318,7 @@ private fun PermissionRow(
                 Text(
                     text = description,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
+                    color = Neruppu.colors.textSecondary
                 )
             }
         }

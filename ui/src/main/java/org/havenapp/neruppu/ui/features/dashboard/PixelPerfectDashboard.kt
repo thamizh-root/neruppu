@@ -41,12 +41,13 @@ fun PixelPerfectDashboard(
     motionLevel: Float, // 0.0 to 100.0
     audioLevel: Float,  // Normalized 0.0 to 1.0
     lightLevel: Float,  // Normalized 0.0 to 1.0
-    backgroundColor: Color = ChartBackground,
+    backgroundColor: Color = Neruppu.colors.chartBackground,
     historySize: Int = 100
 ) {
     val motionHistory = remember { mutableStateListOf<Float>().apply { repeat(historySize) { add(0f) } } }
     val audioHistory = remember { mutableStateListOf<Float>().apply { repeat(historySize) { add(0f) } } }
     val lightHistory = remember { mutableStateListOf<Float>().apply { repeat(historySize) { add(0f) } } }
+    val colors = Neruppu.colors
 
     // Update history when new data arrives
     LaunchedEffect(motionLevel, audioLevel, lightLevel) {
@@ -67,9 +68,9 @@ fun PixelPerfectDashboard(
         val sectionHeight = height / 3
 
         // Colors
-        val motionColor = ChartYellow
-        val audioColor = ChartBlue
-        val lightColor = ChartGreen
+        val motionColor = colors.chartMotion
+        val audioColor = colors.chartSound
+        val lightColor = colors.chartLight
 
         // Draw Motion (Top)
         motionHistory.forEachIndexed { index, value ->
@@ -105,7 +106,7 @@ fun PixelPerfectDashboard(
         }
 
         // Draw Grid Lines
-        val gridColor = BackgroundPrimary.copy(alpha = 0.1f)
+        val gridColor = colors.chartGrid
         drawLine(gridColor, Offset(0f, sectionHeight), Offset(width, sectionHeight), 1f)
         drawLine(gridColor, Offset(0f, sectionHeight * 2), Offset(width, sectionHeight * 2), 1f)
     }

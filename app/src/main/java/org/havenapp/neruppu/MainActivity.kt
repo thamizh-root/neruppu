@@ -28,6 +28,7 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
@@ -45,11 +46,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
-import org.havenapp.neruppu.core.ui.theme.BackgroundSecondary
-import org.havenapp.neruppu.core.ui.theme.NeruppuOrange
-import org.havenapp.neruppu.core.ui.theme.NeruppuTheme
-import org.havenapp.neruppu.core.ui.theme.TextPrimary
-import org.havenapp.neruppu.core.ui.theme.TextSecondary
+import org.havenapp.neruppu.core.ui.theme.*
 import org.havenapp.neruppu.service.MonitoringService
 import org.havenapp.neruppu.ui.features.dashboard.DashboardScreen
 import org.havenapp.neruppu.ui.features.logs.LogsScreen
@@ -156,7 +153,12 @@ class MainActivity : ComponentActivity() {
         checkAndRequestPermissions()
 
         setContent {
-            NeruppuTheme {
+            val prefs = getSharedPreferences("neruppu_prefs", MODE_PRIVATE)
+            var themeMode by remember {
+                mutableStateOf(ThemeMode.fromPref(prefs.getString("theme_mode", ThemeMode.SYSTEM.prefValue)))
+            }
+            val darkTheme = themeMode.isDark(isSystemInDarkTheme())
+            NeruppuTheme(darkTheme = darkTheme) {
                 if (!hasPermissions) {
                     PermissionScreen(
                         onPermissionsGranted = {
@@ -173,14 +175,23 @@ class MainActivity : ComponentActivity() {
                         }
                     )
                 } else {
-                    MainAppScreen()
+                    MainAppScreen(
+                        themeMode = themeMode,
+                        onThemeModeChange = { mode ->
+                            themeMode = mode
+                            prefs.edit().putString("theme_mode", mode.prefValue).apply()
+                        }
+                    )
                 }
             }
         }
     }
 
     @Composable
-    private fun MainAppScreen() {
+    private fun MainAppScreen(
+        themeMode: ThemeMode = ThemeMode.SYSTEM,
+        onThemeModeChange: (ThemeMode) -> Unit = {}
+    ) {
         var selectedTab by remember { mutableIntStateOf(0) }
         val logsViewModel: LogsViewModel = hiltViewModel()
 
@@ -199,7 +210,7 @@ class MainActivity : ComponentActivity() {
         Scaffold(
             bottomBar = {
                 NavigationBar(
-                    containerColor = BackgroundSecondary,
+                    containerColor = Neruppu.colors.surface,
                     modifier = Modifier.height(80.dp),
                     tonalElevation = 0.dp
                 ) {
@@ -209,11 +220,11 @@ class MainActivity : ComponentActivity() {
                         icon = { Icon(Icons.Default.Home, contentDescription = null) },
                         label = { Text(stringResource(R.string.nav_home), style = MaterialTheme.typography.labelMedium) },
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = TextPrimary,
-                            selectedTextColor = TextPrimary,
-                            unselectedIconColor = TextSecondary,
-                            unselectedTextColor = TextSecondary,
-                            indicatorColor = NeruppuOrange.copy(alpha = 0.1f)
+                            selectedIconColor = Neruppu.colors.textPrimary,
+                            selectedTextColor = Neruppu.colors.textPrimary,
+                            unselectedIconColor = Neruppu.colors.textSecondary,
+                            unselectedTextColor = Neruppu.colors.textSecondary,
+                            indicatorColor = Neruppu.colors.orange.copy(alpha = 0.1f)
                         )
                     )
                     NavigationBarItem(
@@ -222,11 +233,11 @@ class MainActivity : ComponentActivity() {
                         icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) },
                         label = { Text(stringResource(R.string.nav_events), style = MaterialTheme.typography.labelMedium) },
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = TextPrimary,
-                            selectedTextColor = TextPrimary,
-                            unselectedIconColor = TextSecondary,
-                            unselectedTextColor = TextSecondary,
-                            indicatorColor = NeruppuOrange.copy(alpha = 0.1f)
+                            selectedIconColor = Neruppu.colors.textPrimary,
+                            selectedTextColor = Neruppu.colors.textPrimary,
+                            unselectedIconColor = Neruppu.colors.textSecondary,
+                            unselectedTextColor = Neruppu.colors.textSecondary,
+                            indicatorColor = Neruppu.colors.orange.copy(alpha = 0.1f)
                         )
                     )
                     NavigationBarItem(
@@ -235,11 +246,11 @@ class MainActivity : ComponentActivity() {
                         icon = { Icon(Icons.Default.Settings, contentDescription = null) },
                         label = { Text(stringResource(R.string.nav_settings), style = MaterialTheme.typography.labelMedium) },
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = TextPrimary,
-                            selectedTextColor = TextPrimary,
-                            unselectedIconColor = TextSecondary,
-                            unselectedTextColor = TextSecondary,
-                            indicatorColor = NeruppuOrange.copy(alpha = 0.1f)
+                            selectedIconColor = Neruppu.colors.textPrimary,
+                            selectedTextColor = Neruppu.colors.textPrimary,
+                            unselectedIconColor = Neruppu.colors.textSecondary,
+                            unselectedTextColor = Neruppu.colors.textSecondary,
+                            indicatorColor = Neruppu.colors.orange.copy(alpha = 0.1f)
                         )
                     )
                 }
@@ -257,6 +268,7 @@ class MainActivity : ComponentActivity() {
                             val sessionStartTime by service.sessionStartTime.collectAsState()
                             val lastGuardedTime by service.lastGuardedTime.collectAsState()
 
+                            val effectiveDarkTheme = themeMode.isDark(isSystemInDarkTheme())
                             DashboardScreen(
                                 isMonitoring = isMonitoring,
                                 motionLevel = motionLevel,
@@ -278,7 +290,11 @@ class MainActivity : ComponentActivity() {
                                     },
                                 useFrontCamera = useFrontCamera,
                                 sessionStartTime = sessionStartTime,
-                                lastGuardedTime = lastGuardedTime
+                                lastGuardedTime = lastGuardedTime,
+                                isDarkTheme = effectiveDarkTheme,
+                                onToggleTheme = {
+                                    onThemeModeChange(themeMode.next())
+                                }
                             )
 
                             val lifecycleOwner = LocalLifecycleOwner.current
@@ -290,7 +306,7 @@ class MainActivity : ComponentActivity() {
                             }
                         } else {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(color = NeruppuOrange)
+                                CircularProgressIndicator(color = Neruppu.colors.orange)
                             }
                         }
                     }
@@ -336,7 +352,7 @@ class MainActivity : ComponentActivity() {
                             onSavePhotosToggle = {
                                 savePhotos = it
                                 prefs.edit().putBoolean("save_photos", it).apply()
-                            }
+                            },
                         )
                     }
                 }

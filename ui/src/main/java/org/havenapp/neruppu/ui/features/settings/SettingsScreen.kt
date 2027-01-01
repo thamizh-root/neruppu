@@ -83,17 +83,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import org.havenapp.neruppu.core.ui.theme.BackgroundPrimary
-import org.havenapp.neruppu.core.ui.theme.BackgroundSecondary
-import org.havenapp.neruppu.core.ui.theme.BorderTertiary
-import org.havenapp.neruppu.core.ui.theme.NeruppuBlue
-import org.havenapp.neruppu.core.ui.theme.NeruppuGreen
-import org.havenapp.neruppu.core.ui.theme.NeruppuOrange
-import org.havenapp.neruppu.core.ui.theme.NeruppuRed
-import org.havenapp.neruppu.core.ui.theme.NeruppuTheme
-import org.havenapp.neruppu.core.ui.theme.TextPrimary
-import org.havenapp.neruppu.core.ui.theme.TextSecondary
 import org.havenapp.neruppu.ui.components.ScreenHeader
+import org.havenapp.neruppu.core.ui.theme.*
 
 @Composable
 fun SettingsScreen(
@@ -184,7 +175,7 @@ fun SettingsScreen(
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
-        containerColor = BackgroundPrimary,
+        containerColor = Neruppu.colors.background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
     ) { innerPadding ->
         Column(
@@ -229,8 +220,8 @@ fun SettingsScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(BackgroundSecondary, RoundedCornerShape(12.dp))
-                        .border(0.5.dp, BorderTertiary, RoundedCornerShape(12.dp))
+                        .background(Neruppu.colors.surface, RoundedCornerShape(12.dp))
+                        .border(0.5.dp, Neruppu.colors.border, RoundedCornerShape(12.dp))
                         .padding(12.dp)
                 ) {
                     SliderWrap(
@@ -238,7 +229,7 @@ fun SettingsScreen(
                         value = motionSensitivity,
                         onValueChange = onMotionSensitivityChange,
                         displayValue = if (motionSensitivity < 0.3f) "Low" else if (motionSensitivity < 0.7f) "Medium" else "High",
-                        color = NeruppuOrange
+                        color = Neruppu.colors.orange
                     )
                     Spacer(modifier = Modifier.height(14.dp))
                     SliderWrap(
@@ -246,7 +237,7 @@ fun SettingsScreen(
                         value = soundThreshold,
                         onValueChange = onSoundThresholdChange,
                         displayValue = "${(soundThreshold * 100).toInt()} dB",
-                        color = NeruppuBlue
+                        color = Neruppu.colors.blue
                     )
                 }
 
@@ -425,8 +416,8 @@ fun DeletePasswordManagementRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(BackgroundSecondary, RoundedCornerShape(12.dp))
-            .border(0.5.dp, BorderTertiary, RoundedCornerShape(12.dp))
+            .background(Neruppu.colors.surface, RoundedCornerShape(12.dp))
+            .border(0.5.dp, Neruppu.colors.border, RoundedCornerShape(12.dp))
             .padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -434,20 +425,20 @@ fun DeletePasswordManagementRow(
         Icon(
             Icons.Default.Shield,
             contentDescription = null,
-            tint = if (hasPassword) NeruppuGreen else TextSecondary,
+            tint = if (hasPassword) Neruppu.colors.green else Neruppu.colors.textSecondary,
             modifier = Modifier.size(24.dp)
         )
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 "Delete password",
-                color = TextPrimary,
+                color = Neruppu.colors.textPrimary,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium
             )
             Text(
                 if (hasPassword) "Required before clearing events and media" else "Set a password to enable clearing",
-                color = TextSecondary,
+                color = Neruppu.colors.textSecondary,
                 style = MaterialTheme.typography.bodySmall
             )
         }
@@ -464,7 +455,7 @@ fun DeletePasswordManagementRow(
             enabled = !hasPassword,
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(8.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = NeruppuOrange)
+            colors = ButtonDefaults.buttonColors(containerColor = Neruppu.colors.orange)
         ) {
             Text("Set", fontWeight = FontWeight.SemiBold)
         }
@@ -473,7 +464,7 @@ fun DeletePasswordManagementRow(
             enabled = hasPassword,
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(8.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = NeruppuBlue)
+            colors = ButtonDefaults.buttonColors(containerColor = Neruppu.colors.blue)
         ) {
             Text("Change", fontWeight = FontWeight.SemiBold)
         }
@@ -482,8 +473,8 @@ fun DeletePasswordManagementRow(
             enabled = hasPassword,
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(8.dp),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = NeruppuRed),
-            border = androidx.compose.foundation.BorderStroke(1.dp, if (hasPassword) NeruppuRed else BorderTertiary)
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = Neruppu.colors.red),
+            border = androidx.compose.foundation.BorderStroke(1.dp, if (hasPassword) Neruppu.colors.red else Neruppu.colors.border)
         ) {
             Text("Remove", fontWeight = FontWeight.SemiBold)
         }
@@ -515,7 +506,7 @@ fun PasswordManagementDialog(
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineSmall,
-                color = TextPrimary
+                color = Neruppu.colors.textPrimary
             )
         },
         text = {
@@ -523,25 +514,25 @@ fun PasswordManagementDialog(
                 Text(
                     text = description,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
+                    color = Neruppu.colors.textSecondary
                 )
                 fields.forEach { field ->
                     OutlinedTextField(
                         value = field.value,
                         onValueChange = field.onValueChange,
-                        label = { Text(field.label, color = TextSecondary) },
+                        label = { Text(field.label, color = Neruppu.colors.textSecondary) },
                         singleLine = true,
                         visualTransformation = if (field.isPassword) PasswordVisualTransformation() else VisualTransformation.None,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(8.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary,
-                            cursorColor = NeruppuOrange,
-                            focusedBorderColor = NeruppuOrange,
-                            unfocusedBorderColor = BorderTertiary,
-                            unfocusedContainerColor = Color.White,
-                            focusedContainerColor = Color.White
+                            focusedTextColor = Neruppu.colors.textPrimary,
+                            unfocusedTextColor = Neruppu.colors.textPrimary,
+                            cursorColor = Neruppu.colors.orange,
+                            focusedBorderColor = Neruppu.colors.orange,
+                            unfocusedBorderColor = Neruppu.colors.border,
+                            unfocusedContainerColor = Neruppu.colors.surfaceElevated,
+                            focusedContainerColor = Neruppu.colors.surfaceElevated
                         )
                     )
                 }
@@ -553,9 +544,9 @@ fun PasswordManagementDialog(
                 enabled = fields.all { it.value.isNotBlank() },
                 shape = RoundedCornerShape(8.dp),
                 colors = if (confirmText == "Remove password") {
-                    ButtonDefaults.buttonColors(containerColor = NeruppuRed)
+                    ButtonDefaults.buttonColors(containerColor = Neruppu.colors.red)
                 } else {
-                    ButtonDefaults.buttonColors(containerColor = NeruppuOrange)
+                    ButtonDefaults.buttonColors(containerColor = Neruppu.colors.orange)
                 }
             ) {
                 Text(confirmText, fontWeight = FontWeight.Bold)
@@ -563,10 +554,10 @@ fun PasswordManagementDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = TextSecondary)
+                Text("Cancel", color = Neruppu.colors.textSecondary)
             }
         },
-        containerColor = Color.White,
+        containerColor = Neruppu.colors.surfaceElevated,
         shape = RoundedCornerShape(16.dp)
     )
 }
@@ -582,30 +573,30 @@ fun IntegrationSettingRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .background(BackgroundSecondary, RoundedCornerShape(12.dp))
-            .border(0.5.dp, BorderTertiary, RoundedCornerShape(12.dp))
+            .background(Neruppu.colors.surface, RoundedCornerShape(12.dp))
+            .border(0.5.dp, Neruppu.colors.border, RoundedCornerShape(12.dp))
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             icon,
             contentDescription = null,
-            tint = if (isConfigured) NeruppuGreen else TextSecondary,
+            tint = if (isConfigured) Neruppu.colors.green else Neruppu.colors.textSecondary,
             modifier = Modifier.size(20.dp)
         )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(label, color = TextPrimary, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Text(label, color = Neruppu.colors.textPrimary, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             Text(
                 if (isConfigured) "Configured" else "Not configured",
-                color = if (isConfigured) NeruppuGreen else TextSecondary,
+                color = if (isConfigured) Neruppu.colors.green else Neruppu.colors.textSecondary,
                 style = MaterialTheme.typography.bodySmall
             )
         }
         Icon(
             Icons.Default.ChevronRight,
             contentDescription = null,
-            tint = TextSecondary,
+            tint = Neruppu.colors.textSecondary,
             modifier = Modifier.size(20.dp)
         )
     }
@@ -615,7 +606,7 @@ fun IntegrationSettingRow(
 fun SectionTitle(text: String) {
     Text(
         text = text.uppercase(),
-        color = TextSecondary,
+        color = Neruppu.colors.textSecondary,
         style = MaterialTheme.typography.labelMedium,
         letterSpacing = 1.2.sp,
         modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
@@ -642,31 +633,31 @@ fun SettingRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(BackgroundSecondary, RoundedCornerShape(12.dp))
-            .border(0.5.dp, BorderTertiary, RoundedCornerShape(12.dp))
+            .background(Neruppu.colors.surface, RoundedCornerShape(12.dp))
+            .border(0.5.dp, Neruppu.colors.border, RoundedCornerShape(12.dp))
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             icon,
             contentDescription = null,
-            tint = TextSecondary,
+            tint = Neruppu.colors.textSecondary,
             modifier = Modifier.size(20.dp)
         )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(label, color = TextPrimary, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-            Text(subLabel, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+            Text(label, color = Neruppu.colors.textPrimary, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Text(subLabel, color = Neruppu.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
         }
         androidx.compose.material3.Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = androidx.compose.material3.SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = NeruppuOrange,
-                uncheckedThumbColor = TextSecondary,
-                uncheckedTrackColor = BackgroundSecondary,
-                uncheckedBorderColor = BorderTertiary
+                checkedThumbColor = Neruppu.colors.surfaceElevated,
+                checkedTrackColor = Neruppu.colors.orange,
+                uncheckedThumbColor = Neruppu.colors.textSecondary,
+                uncheckedTrackColor = Neruppu.colors.surface,
+                uncheckedBorderColor = Neruppu.colors.border
             ),
             modifier = Modifier.scale(0.8f)
         )
@@ -686,16 +677,16 @@ fun SliderWrap(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(label, color = TextSecondary, style = MaterialTheme.typography.labelMedium)
+            Text(label, color = Neruppu.colors.textSecondary, style = MaterialTheme.typography.labelMedium)
             Text(displayValue, color = color, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
         }
         androidx.compose.material3.Slider(
             value = value,
             onValueChange = onValueChange,
             colors = androidx.compose.material3.SliderDefaults.colors(
-                thumbColor = Color.White,
+                thumbColor = Neruppu.colors.surfaceElevated,
                 activeTrackColor = color,
-                inactiveTrackColor = BorderTertiary
+                inactiveTrackColor = Neruppu.colors.border
             ),
             modifier = Modifier.height(24.dp)
         )
