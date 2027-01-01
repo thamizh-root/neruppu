@@ -30,6 +30,9 @@ import org.havenapp.neruppu.domain.repository.AlertTargetRepository
 import org.havenapp.neruppu.domain.repository.SensorRepository
 import javax.inject.Inject
 
+internal fun shouldActivateIntegrationOnClose(saved: Boolean, testStatus: TestStatus?): Boolean =
+    saved && testStatus?.success == true
+
 @HiltViewModel
 class IntegrationsViewModel @Inject constructor(
     private val alertTargetRepository: AlertTargetRepository,

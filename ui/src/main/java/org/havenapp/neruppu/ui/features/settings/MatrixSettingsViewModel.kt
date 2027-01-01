@@ -58,15 +58,15 @@ class MatrixSettingsViewModel @Inject constructor(
     val uiState: StateFlow<MatrixUiState> = _uiState.asStateFlow()
 
     fun onHomeserverChange(value: String) {
-        _uiState.update { it.copy(homeserverUrl = value) }
+        _uiState.update { it.copy(homeserverUrl = value, testStatus = null) }
     }
 
     fun onRoomIdChange(value: String) {
-        _uiState.update { it.copy(roomId = value) }
+        _uiState.update { it.copy(roomId = value, testStatus = null) }
     }
 
     fun onTokenChange(value: String) {
-        _uiState.update { it.copy(accessToken = value) }
+        _uiState.update { it.copy(accessToken = value, testStatus = null) }
     }
 
     override fun saveConfig(): Boolean {

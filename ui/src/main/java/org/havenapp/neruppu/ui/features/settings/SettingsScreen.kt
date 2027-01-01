@@ -147,6 +147,12 @@ fun SettingsScreen(
     var showTelegramConfig by remember { mutableStateOf(false) }
     var showMatrixConfig by remember { mutableStateOf(false) }
     var showNtfyConfig by remember { mutableStateOf(false) }
+    val closeIntegration: (AlertTarget, Boolean, TestStatus?, () -> Unit) -> Unit = { target, saved, testStatus, hide ->
+        if (shouldActivateIntegrationOnClose(saved, testStatus)) {
+            integrationsViewModel.setIntegrationActive(target, true)
+        }
+        hide()
+    }
     var showSetupPasswordDialog by remember { mutableStateOf(false) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showRemovePasswordDialog by remember { mutableStateOf(false) }
@@ -458,7 +464,11 @@ fun SettingsScreen(
     IntegrationConfigPopup(
         integrationType = IntegrationType.TELEGRAM,
         isVisible = showTelegramConfig,
-        onDismiss = { showTelegramConfig = false },
+        onDismiss = {
+            closeIntegration(AlertTarget.TELEGRAM, telegramUiState.isSaved, telegramUiState.testStatus) {
+                showTelegramConfig = false
+            }
+        },
         uiState = telegramUiState,
         actions = telegramViewModel,
         fields = telegramFields,
@@ -468,7 +478,11 @@ fun SettingsScreen(
     IntegrationConfigPopup(
         integrationType = IntegrationType.MATRIX,
         isVisible = showMatrixConfig,
-        onDismiss = { showMatrixConfig = false },
+        onDismiss = {
+            closeIntegration(AlertTarget.MATRIX, matrixUiState.isSaved, matrixUiState.testStatus) {
+                showMatrixConfig = false
+            }
+        },
         uiState = matrixUiState,
         actions = matrixViewModel,
         fields = matrixFields,
@@ -478,7 +492,11 @@ fun SettingsScreen(
     IntegrationConfigPopup(
         integrationType = IntegrationType.NTFY,
         isVisible = showNtfyConfig,
-        onDismiss = { showNtfyConfig = false },
+        onDismiss = {
+            closeIntegration(AlertTarget.NTFY, ntfyUiState.isSaved, ntfyUiState.testStatus) {
+                showNtfyConfig = false
+            }
+        },
         uiState = ntfyUiState,
         actions = ntfyViewModel,
         fields = ntfyFields,

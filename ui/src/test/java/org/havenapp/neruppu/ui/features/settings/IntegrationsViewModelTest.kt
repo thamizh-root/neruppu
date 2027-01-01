@@ -30,7 +30,9 @@ import org.havenapp.neruppu.domain.repository.AlertTargetRepository
 import org.havenapp.neruppu.domain.repository.SensorRepository
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -65,5 +67,13 @@ class IntegrationsViewModelTest {
 
         assertEquals("Text upload failed: HTTP 500", viewModel.uploadErrors.value[AlertTarget.TELEGRAM])
         assertNull(viewModel.uploadErrors.value[AlertTarget.MATRIX])
+    }
+
+    @Test
+    fun `TC-INT-VM-02 activates only saved and validated integrations on close`() {
+        assertTrue(shouldActivateIntegrationOnClose(true, TestStatus(success = true)))
+        assertFalse(shouldActivateIntegrationOnClose(false, TestStatus(success = true)))
+        assertFalse(shouldActivateIntegrationOnClose(true, TestStatus(success = false)))
+        assertFalse(shouldActivateIntegrationOnClose(true, null))
     }
 }

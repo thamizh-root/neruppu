@@ -56,11 +56,11 @@ class TelegramSettingsViewModel @Inject constructor(
     val uiState: StateFlow<TelegramUiState> = _uiState.asStateFlow()
 
     fun onTokenChange(value: String) {
-        _uiState.update { it.copy(botToken = value) }
+        _uiState.update { it.copy(botToken = value, testStatus = null) }
     }
 
     fun onChatIdChange(value: String) {
-        _uiState.update { it.copy(chatId = value) }
+        _uiState.update { it.copy(chatId = value, testStatus = null) }
     }
 
     override fun saveConfig(): Boolean {

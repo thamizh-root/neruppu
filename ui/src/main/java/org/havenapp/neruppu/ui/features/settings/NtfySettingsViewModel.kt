@@ -67,23 +67,23 @@ class NtfySettingsViewModel @Inject constructor(
     val uiState: StateFlow<NtfyUiState> = _uiState.asStateFlow()
 
     fun onServerUrlChange(value: String) {
-        _uiState.update { it.copy(serverUrl = value) }
+        _uiState.update { it.copy(serverUrl = value, testStatus = null) }
     }
 
     fun onTopicChange(value: String) {
-        _uiState.update { it.copy(topic = value) }
+        _uiState.update { it.copy(topic = value, testStatus = null) }
     }
 
     fun onTokenChange(value: String) {
-        _uiState.update { it.copy(accessToken = value) }
+        _uiState.update { it.copy(accessToken = value, testStatus = null) }
     }
 
     fun onAttachMediaChange(value: Boolean) {
-        _uiState.update { it.copy(attachMedia = value) }
+        _uiState.update { it.copy(attachMedia = value, testStatus = null) }
     }
 
     fun generateTopic() {
-        _uiState.update { it.copy(topic = topicGenerator.generate()) }
+        _uiState.update { it.copy(topic = topicGenerator.generate(), testStatus = null) }
     }
 
     override fun saveConfig(): Boolean {
