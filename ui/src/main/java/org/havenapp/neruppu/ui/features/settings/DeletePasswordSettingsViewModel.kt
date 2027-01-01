@@ -25,7 +25,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import org.havenapp.neruppu.domain.repository.DeletePasswordRepository
+import org.havenapp.neruppu.domain.usecase.DeletePasswordResult
+import org.havenapp.neruppu.domain.usecase.DeletePasswordUseCase
 import javax.inject.Inject
 
 data class DeletePasswordUiState(
@@ -37,12 +38,12 @@ data class DeletePasswordUiState(
 
 @HiltViewModel
 class DeletePasswordSettingsViewModel @Inject constructor(
-    private val deletePasswordRepository: DeletePasswordRepository
+    private val deletePasswordUseCase: DeletePasswordUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
         DeletePasswordUiState(
-            hasPassword = deletePasswordRepository.hasPassword()
+            hasPassword = deletePasswordUseCase.hasPassword()
         )
     )
     val uiState: StateFlow<DeletePasswordUiState> = _uiState.asStateFlow()
@@ -50,51 +51,48 @@ class DeletePasswordSettingsViewModel @Inject constructor(
     fun setPassword(newPassword: String, confirmPassword: String, onComplete: (Boolean) -> Unit) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
-            if (newPassword != confirmPassword) {
-                _uiState.update { it.copy(isLoading = false, errorMessage = "Passwords do not match") }
-                onComplete(false)
-                return@launch
+            when (val result = deletePasswordUseCase.setPassword(newPassword, confirmPassword)) {
+                DeletePasswordResult.Success -> {
+                    _uiState.update { it.copy(isLoading = false, hasPassword = true, successMessage = "Delete password set") }
+                    onComplete(true)
+                }
+                is DeletePasswordResult.Error -> {
+                    _uiState.update { it.copy(isLoading = false, errorMessage = result.message) }
+                    onComplete(false)
+                }
             }
-            if (newPassword.isBlank()) {
-                _uiState.update { it.copy(isLoading = false, errorMessage = "Password cannot be empty") }
-                onComplete(false)
-                return@launch
-            }
-            deletePasswordRepository.setPassword(newPassword)
-            _uiState.update { it.copy(isLoading = false, hasPassword = true, successMessage = "Delete password set") }
-            onComplete(true)
         }
     }
 
     fun changePassword(oldPassword: String, newPassword: String, confirmPassword: String, onComplete: (Boolean) -> Unit) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
-            if (!_uiState.value.hasPassword || !deletePasswordRepository.verifyPassword(oldPassword)) {
-                _uiState.update { it.copy(isLoading = false, errorMessage = "Invalid old password") }
-                onComplete(false)
-                return@launch
+            when (val result = deletePasswordUseCase.changePassword(oldPassword, newPassword, confirmPassword)) {
+                DeletePasswordResult.Success -> {
+                    _uiState.update { it.copy(isLoading = false, successMessage = "Password changed") }
+                    onComplete(true)
+                }
+                is DeletePasswordResult.Error -> {
+                    _uiState.update { it.copy(isLoading = false, errorMessage = result.message) }
+                    onComplete(false)
+                }
             }
-            if (newPassword != confirmPassword) {
-                _uiState.update { it.copy(isLoading = false, errorMessage = "New passwords do not match") }
-                onComplete(false)
-                return@launch
-            }
-            deletePasswordRepository.setPassword(newPassword)
-            _uiState.update { it.copy(isLoading = false, successMessage = "Password changed") }
-            onComplete(true)
         }
     }
 
     fun removePassword(oldPassword: String, onComplete: (Boolean) -> Unit) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
-            val success = deletePasswordRepository.removePassword(oldPassword)
-            if (success) {
-                _uiState.update { it.copy(isLoading = false, hasPassword = false, successMessage = "Delete password removed") }
-            } else {
-                _uiState.update { it.copy(isLoading = false, errorMessage = "Invalid password") }
+            when (val result = deletePasswordUseCase.removePassword(oldPassword)) {
+                DeletePasswordResult.Success -> {
+                    _uiState.update { it.copy(isLoading = false, hasPassword = false, successMessage = "Delete password removed") }
+                    onComplete(true)
+                }
+                is DeletePasswordResult.Error -> {
+                    _uiState.update { it.copy(isLoading = false, errorMessage = result.message) }
+                    onComplete(false)
+                }
             }
-            onComplete(success)
         }
     }
 
