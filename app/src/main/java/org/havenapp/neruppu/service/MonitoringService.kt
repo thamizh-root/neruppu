@@ -172,7 +172,6 @@ class MonitoringService : LifecycleService() {
     private var lastNoiseTime = 0L
     private var lastEventTime = ConcurrentHashMap<SensorType, Long>()
     private var microphoneJob: Job? = null
-    private var uiSensorsJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -201,7 +200,7 @@ class MonitoringService : LifecycleService() {
         _lastGuardedTime.value = prefs.getLong("last_guarded_time", 0L)
 
         startHeartbeat()
-        // Sensors will be started based on isMonitoring or UI visibility
+        // Sensors and camera are only started while monitoring is active
         startMonitoringIfNeeded()
     }
 
@@ -210,7 +209,7 @@ class MonitoringService : LifecycleService() {
         heartbeatJob?.cancel()
         heartbeatJob = serviceScope.launch {
             while (isActive) {
-                Log.v("MonitoringService", "HEARTBEAT - Monitoring: ${_isMonitoring.value}, UI: ${_uiActive.value}, PID: ${Process.myPid()}")
+                Log.v("MonitoringService", "HEARTBEAT - Monitoring: ${_isMonitoring.value}, PID: ${Process.myPid()}")
                 delay(10000)
             }
         }
@@ -284,40 +283,24 @@ class MonitoringService : LifecycleService() {
     }
 
     private fun startMonitoringIfNeeded() {
-        // We need the service to be "active" (startMonitoring) if:
-        // 1. We are actually monitoring (background or foreground)
-        // 2. The UI is active and needs a preview/sensor levels
-        if (_isMonitoring.value || _uiActive.value) {
+        if (_isMonitoring.value) {
             startMonitoring()
         } else {
             stopMonitoring()
         }
     }
 
+    private val _previewActive = MutableStateFlow(false)
+
     fun setCameraPreviewProvider(provider: Preview.SurfaceProvider?) {
         cameraManager.setPreviewSurfaceProvider(provider)
-        if (provider != null) {
-            _uiActive.value = true
-            startMonitoring()
-        } else if (_isMonitoring.value) {
-            startMonitoring()
-        } else {
-            _uiActive.value = false
-            startMonitoringIfNeeded()
+        _previewActive.value = provider != null
+        when {
+            _previewActive.value -> startMonitoring()
+            _isMonitoring.value -> startMonitoring()
+            else -> stopMonitoring()
         }
     }
-
-    private val _uiActive = MutableStateFlow(false)
-    fun setUiActive(active: Boolean) {
-        _uiActive.value = active
-        if (active) {
-            startMonitoring()
-        } else {
-            startMonitoringIfNeeded()
-        }
-    }
-
-
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         println("Neruppu: onStartCommand action=${intent?.action}")
@@ -367,105 +350,78 @@ class MonitoringService : LifecycleService() {
     }
 
     private fun stopMonitoring() {
-        Log.d("MonitoringService", "stopMonitoring() called - Monitoring: ${_isMonitoring.value}, UI: ${_uiActive.value}")
-        
-        // ONLY unbind camera if NO ONE needs it (not monitoring AND UI is not visible)
-        if (!_isMonitoring.value && !_uiActive.value) {
-            Log.d("MonitoringService", "Releasing camera system (Idle & UI hidden)")
+        Log.d("MonitoringService", "stopMonitoring() called - Monitoring: ${_isMonitoring.value}")
+
+        if (!_previewActive.value) {
+            Log.d("MonitoringService", "Releasing camera system (Idle)")
             cameraManager.unbind()
-        } else {
-            Log.d("MonitoringService", "Keeping camera bound for Preview/UI")
         }
 
         microphoneJob?.cancel()
         microphoneJob = null
-        uiSensorsJob?.cancel()
-        uiSensorsJob = null
         sensorsJob?.cancel()
         sensorsJob = null
     }
 
 
     private fun startMonitoring() {
-        Log.d("MonitoringService", "startMonitoring() called - Monitoring: ${_isMonitoring.value}, UI: ${_uiActive.value}")
-        
-// Always bind camera if we are either Monitoring OR UI is active
-        if (_isMonitoring.value || _uiActive.value) {
-            cameraManager.setLensPreference(lensModePref)
-            cameraManager.bindCamera(
-                lifecycleOwner = this,
-                useFrontCamera = useFrontCameraPref,
-                sensitivity = (sensitivityPref * 30).toInt().coerceIn(5, 30),
-                onMotionDetected = { level ->
-                    _motionLevel.value = level
-                    if (_isMonitoring.value && level > 15.0) {
-                        Log.v("MonitoringService", "THRESHOLD EXCEEDED: $level")
-                        serviceScope.launch {
-                            handleEvent(SensorType.CAMERA_MOTION, "Camera motion detected: Level ${String.format("%.2f", level)}")
-                        }
+        Log.d("MonitoringService", "startMonitoring() called - Monitoring: ${_isMonitoring.value}, preview: ${_previewActive.value}")
+        if (!_isMonitoring.value && !_previewActive.value) return
+        cameraManager.setLensPreference(lensModePref)
+        cameraManager.bindCamera(
+            lifecycleOwner = this,
+            useFrontCamera = useFrontCameraPref,
+            sensitivity = (sensitivityPref * 30).toInt().coerceIn(5, 30),
+            onMotionDetected = { level ->
+                _motionLevel.value = level
+                if (_isMonitoring.value && level > 15.0) {
+                    Log.v("MonitoringService", "THRESHOLD EXCEEDED: $level")
+                    serviceScope.launch {
+                        handleEvent(SensorType.CAMERA_MOTION, "Camera motion detected: Level ${String.format("%.2f", level)}")
                     }
                 }
-            )
-        }
+            }
+        )
+        if (!_isMonitoring.value) return
 
         if (sensorsJob?.isActive == true) {
             Log.d("MonitoringService", "Sensors already running. Skipping re-initialization.")
             return
         }
-        
-// Start sensor data flows only if we are monitoring
-        // UI preview only needs the camera (handled above)
-        if (_isMonitoring.value) {
-            sensorsJob = serviceScope.launch {
-                Log.v("MonitoringService", "Launching sensor flows...")
-                
-                val accelerometerFlow = accelerometerDriver.observeMotion()
-                    .buffer()
-                    .onEach { magnitude ->
-                        Log.v("MonitoringService", "Motion event received")
-                        serviceScope.launch {
-                            handleEvent(SensorType.ACCELEROMETER, "Physical motion detected: Magnitude $magnitude")
-                        }
-                    }
 
-                val lightFlow = lightSensorDriver.observeLightChanges()
-                    .buffer()
-                    .onEach { lux ->
-                        _lightLevel.value = lux
-                        Log.v("MonitoringService", "Light event received")
-                        serviceScope.launch {
-                            handleEvent(SensorType.LIGHT, "Light change detected: $lux lux")
-                        }
-                    }
+        sensorsJob = serviceScope.launch {
+            Log.v("MonitoringService", "Launching sensor flows...")
 
-                launch { accelerometerFlow.collect() }
-                launch { lightFlow.collect() }
-                
-                // Significant Motion Monitoring (Ultra-low power wakeups)
-                launch {
-                    significantMotionDriver.observeSignificantMotion().collect {
-                        handleEvent(SensorType.ACCELEROMETER, "Significant motion detected (hardware trigger)")
+            val accelerometerFlow = accelerometerDriver.observeMotion()
+                .buffer()
+                .onEach { magnitude ->
+                    Log.v("MonitoringService", "Motion event received")
+                    serviceScope.launch {
+                        handleEvent(SensorType.ACCELEROMETER, "Physical motion detected: Magnitude $magnitude")
                     }
                 }
-                
-                startMicrophoneMonitoring()
-            }
-        } else if (_uiActive.value) {
-            // If UI is active but NOT monitoring, we still want to show levels
-            // but we can be more conservative or just show camera
-            uiSensorsJob?.cancel()
-            uiSensorsJob = serviceScope.launch {
-                launch {
-                    lightSensorDriver.observeLightChanges()
-                        .conflate()
-                        .collect { _lightLevel.value = it }
+
+            val lightFlow = lightSensorDriver.observeLightChanges()
+                .buffer()
+                .onEach { lux ->
+                    _lightLevel.value = lux
+                    Log.v("MonitoringService", "Light event received")
+                    serviceScope.launch {
+                        handleEvent(SensorType.LIGHT, "Light change detected: $lux lux")
+                    }
                 }
-                launch {
-                    microphoneDriver.observeNoise()
-                        .conflate()
-                        .collect { _audioLevel.value = it.toFloat() }
+
+            launch { accelerometerFlow.collect() }
+            launch { lightFlow.collect() }
+
+            // Significant Motion Monitoring (Ultra-low power wakeups)
+            launch {
+                significantMotionDriver.observeSignificantMotion().collect {
+                    handleEvent(SensorType.ACCELEROMETER, "Significant motion detected (hardware trigger)")
                 }
             }
+
+            startMicrophoneMonitoring()
         }
     }
 
@@ -473,8 +429,9 @@ class MonitoringService : LifecycleService() {
     private var slowBaseline = 0f
 
     private fun startMicrophoneMonitoring() {
+        if (!_isMonitoring.value) return
         microphoneJob?.cancel()
-        
+
         microphoneJob = serviceScope.launch {
             microphoneDriver.observeNoise()
                 .conflate()
@@ -710,7 +667,6 @@ class MonitoringService : LifecycleService() {
         stopWakeLockIfNeeded()
         heartbeatJob?.cancel()
         sensorsJob?.cancel()
-        uiSensorsJob?.cancel()
         serviceScope.cancel()
         cameraManager.release()
     }
