@@ -22,6 +22,10 @@ import org.havenapp.neruppu.domain.repository.DeletePasswordRepository
 import org.havenapp.neruppu.domain.repository.SensorRepository
 import javax.inject.Inject
 
+/**
+ * Clears all stored events and media.
+ * A password is required only when a delete password has been configured.
+ */
 class ClearEventsWithPasswordUseCase @Inject constructor(
     private val deletePasswordRepository: DeletePasswordRepository,
     private val authProtectionRepository: AuthProtectionRepository,

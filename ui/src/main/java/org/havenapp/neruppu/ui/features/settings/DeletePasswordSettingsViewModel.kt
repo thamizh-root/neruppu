@@ -89,11 +89,6 @@ class DeletePasswordSettingsViewModel @Inject constructor(
     fun changePassword(oldPassword: String, newPassword: String, confirmPassword: String, onComplete: (Boolean) -> Unit) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
-            if (!_uiState.value.hasPassword || !deletePasswordRepository.verifyPassword(oldPassword)) {
-                _uiState.update { it.copy(isLoading = false, errorMessage = "Invalid old password") }
-                onComplete(false)
-                return@launch
-            }
             val validationError = validateNewPassword(newPassword, confirmPassword, "New passwords do not match")
             if (validationError != null) {
                 _uiState.update { it.copy(isLoading = false, errorMessage = validationError) }
@@ -125,7 +120,6 @@ class DeletePasswordSettingsViewModel @Inject constructor(
             } else {
                 _uiState.update { it.copy(isLoading = false, errorMessage = "Invalid password") }
             }
-            onComplete(success)
         }
     }
 
