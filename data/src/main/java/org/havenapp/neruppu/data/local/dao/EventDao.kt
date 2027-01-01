@@ -53,8 +53,10 @@ interface EventDao {
     @Query("""
         UPDATE events SET
             photoDeletedReason = CASE WHEN mediaUri IS NOT NULL THEN 2 ELSE photoDeletedReason END,
+            videoDeletedReason = CASE WHEN videoUri IS NOT NULL THEN 2 ELSE videoDeletedReason END,
             audioDeletedReason = CASE WHEN audioUri IS NOT NULL THEN 2 ELSE audioDeletedReason END,
             mediaUri = NULL,
+            videoUri = NULL,
             audioUri = NULL
         WHERE id = :eventId
     """)

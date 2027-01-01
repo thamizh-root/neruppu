@@ -81,6 +81,24 @@ class TelegramAlertTransportTest {
     }
 
     @Test
+    fun `TC-TG-05 Video alert uses sendVideo`() = runBlocking {
+        val file = tempFolder.newFile("neruppu_video_123.mp4")
+        file.writeBytes(byteArrayOf(4, 5, 6))
+        val payload = AlertPayload.MediaAlert(
+            SensorType.CAMERA_MOTION,
+            "Motion",
+            MediaFile(file.absolutePath, "video/mp4", 3L, 1000L),
+            1000L
+        )
+        coEvery { apiClient.sendVideo(any(), any()) } returns Result.success(Unit)
+
+        transport.send(payload)
+
+        coVerify { apiClient.sendVideo(byteArrayOf(4, 5, 6), any()) }
+        coVerify(exactly = 0) { apiClient.sendVoice(any(), any()) }
+    }
+
+    @Test
     fun `TC-TG-04 Skips dispatch if unconfigured`() = runBlocking {
         every { configStore.isComplete } returns false
         val payload = AlertPayload.TextAlert(SensorType.CAMERA_MOTION, "Motion", 1000L)

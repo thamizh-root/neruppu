@@ -111,7 +111,7 @@ class MediaStorageRepositoryImpl @Inject constructor(
                 if (usedBytes <= limitBytes) return@withLock 0L
 
                 val candidates = events
-                    .filter { it.mediaUri != null || it.audioUri != null }
+                    .filter { it.mediaUri != null || it.audioUri != null || it.videoUri != null }
                     .sortedBy { it.timestamp }
 
                 var freedBytes = 0L
@@ -152,7 +152,7 @@ class MediaStorageRepositoryImpl @Inject constructor(
     private fun referencePaths(events: List<EventEntity>): Set<String> {
         val paths = mutableSetOf<String>()
         events.forEach { event ->
-            listOfNotNull(event.mediaUri, event.audioUri).forEach { uriString ->
+            listOfNotNull(event.mediaUri, event.audioUri, event.videoUri).forEach { uriString ->
                 canonicalPathOrNull(uriString)?.let { paths.add(it) }
             }
         }
@@ -176,7 +176,7 @@ class MediaStorageRepositoryImpl @Inject constructor(
     }
 
     private fun deleteEventMedia(event: EventEntity): Long? {
-        val uriStrings = listOfNotNull(event.mediaUri, event.audioUri)
+        val uriStrings = listOfNotNull(event.mediaUri, event.audioUri, event.videoUri)
         if (uriStrings.isEmpty()) return null
 
         val files = uriStrings.map { uriString ->

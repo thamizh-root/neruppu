@@ -49,12 +49,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.havenapp.neruppu.core.ui.theme.BackgroundSecondary
+import org.havenapp.neruppu.domain.util.MediaStorageLimit
+import org.havenapp.neruppu.domain.repository.MediaStorageRepository
+import org.havenapp.neruppu.domain.util.VideoCaptureScope
 import org.havenapp.neruppu.core.ui.theme.NeruppuOrange
 import org.havenapp.neruppu.core.ui.theme.NeruppuTheme
 import org.havenapp.neruppu.core.ui.theme.TextPrimary
 import org.havenapp.neruppu.core.ui.theme.TextSecondary
-import org.havenapp.neruppu.domain.repository.MediaStorageRepository
-import org.havenapp.neruppu.domain.util.MediaStorageLimit
+import org.havenapp.neruppu.domain.util.VideoDuration
 import org.havenapp.neruppu.service.MonitoringService
 import org.havenapp.neruppu.ui.features.dashboard.DashboardScreen
 import org.havenapp.neruppu.ui.features.logs.LogsScreen
@@ -203,6 +205,21 @@ class MainActivity : ComponentActivity() {
         var soundThreshold by remember { mutableStateOf(prefs.getFloat("sound_threshold", 0.6f)) }
         var pushAlerts by remember { mutableStateOf(prefs.getBoolean("push_alerts", true)) }
         var savePhotos by remember { mutableStateOf(prefs.getBoolean("save_photos", true)) }
+        var saveVideos by remember { mutableStateOf(prefs.getBoolean("save_videos", true)) }
+        var videoDurationSeconds by remember {
+            mutableStateOf(
+                VideoDuration.sanitize(
+                    prefs.getInt("video_duration_seconds", VideoDuration.DEFAULT_SECONDS)
+                )
+            )
+        }
+        var videoCaptureScope by remember {
+            mutableStateOf(
+                VideoCaptureScope.normalize(
+                    prefs.getString(VideoCaptureScope.PREF_KEY, VideoCaptureScope.DEFAULT)
+                )
+            )
+        }
         var useFrontCamera by remember { mutableStateOf(prefs.getBoolean("use_front_camera", false)) }
         var storageLimitMb by remember {
             mutableStateOf(
@@ -383,26 +400,30 @@ class MainActivity : ComponentActivity() {
                                 savePhotos = it
                                 prefs.edit().putBoolean("save_photos", it).apply()
                             },
+                            saveVideos = saveVideos,
+                            onSaveVideosToggle = {
+                                saveVideos = it
+                                prefs.edit().putBoolean("save_videos", it).apply()
+                            },
+                            videoCaptureScope = videoCaptureScope,
+                            onVideoCaptureScopeChange = { scope ->
+                                videoCaptureScope = VideoCaptureScope.normalize(scope)
+                                prefs.edit().putString(VideoCaptureScope.PREF_KEY, videoCaptureScope).apply()
+                            },
+                            videoDurationSeconds = videoDurationSeconds,
+                            onVideoDurationChange = { seconds ->
+                                val sanitized = VideoDuration.sanitize(seconds)
+                                videoDurationSeconds = sanitized
+                                prefs.edit().putInt("video_duration_seconds", sanitized).apply()
+                            },
                             autoDeleteEnabled = autoDeleteEnabled,
                             onAutoDeleteToggle = { enabled ->
                                 autoDeleteEnabled = enabled
                                 prefs.edit().putBoolean(MediaStorageLimit.PREF_AUTO_DELETE, enabled).apply()
-                                if (enabled) {
-                                    activityScope.launch {
-                                        runCatching {
-                                            mediaStorageRepository.enforceStorageLimit(
-                                                MediaStorageLimit.bytesFor(storageLimitMb)
-                                            )
-                                        }
-                                        storageUsedBytes = runCatching {
-                                            mediaStorageRepository.getStorageUsageBytes()
-                                        }.getOrDefault(storageUsedBytes)
-                                    }
-                                }
                             },
                             storageLimitMb = storageLimitMb,
-                            onStorageLimitChange = { requested ->
-                                val sanitized = MediaStorageLimit.sanitize(requested)
+                            onStorageLimitChange = { mb ->
+                                val sanitized = MediaStorageLimit.sanitize(mb)
                                 storageLimitMb = sanitized
                                 prefs.edit().putInt(MediaStorageLimit.PREF_STORAGE_LIMIT_MB, sanitized).apply()
                                 if (autoDeleteEnabled) {

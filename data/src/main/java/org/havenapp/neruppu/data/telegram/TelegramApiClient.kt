@@ -62,54 +62,42 @@ class TelegramApiClient @Inject constructor(
         }
     }
 
-    suspend fun sendPhoto(bytes: ByteArray, caption: String): Result<Unit> = runCatching {
-        val response: HttpResponse = client.post("$baseUrl/sendPhoto") {
+    suspend fun sendPhoto(bytes: ByteArray, caption: String): Result<Unit> =
+        sendMedia("sendPhoto", "photo", bytes, caption, "image/jpeg", "alert.jpg")
+
+    suspend fun sendAudio(bytes: ByteArray, caption: String): Result<Unit> =
+        sendMedia("sendAudio", "audio", bytes, caption, "audio/mp4", "alert.mp4")
+
+    suspend fun sendVoice(bytes: ByteArray, caption: String): Result<Unit> =
+        sendMedia("sendVoice", "voice", bytes, caption, "audio/mp4", "alert.mp4", parseMode = "HTML")
+
+    suspend fun sendVideo(bytes: ByteArray, caption: String): Result<Unit> =
+        sendMedia("sendVideo", "video", bytes, caption, "video/mp4", "alert.mp4")
+
+    private suspend fun sendMedia(
+        endpoint: String,
+        fieldName: String,
+        bytes: ByteArray,
+        caption: String,
+        contentType: String,
+        fileName: String,
+        parseMode: String? = null
+    ): Result<Unit> = runCatching {
+        val response: HttpResponse = client.post("$baseUrl/$endpoint") {
             val formData = formData {
                 append("chat_id", configStore.chatId)
                 append("caption", caption)
-                append("photo", bytes, Headers.build {
-                    append(HttpHeaders.ContentType, "image/jpeg")
-                    append(HttpHeaders.ContentDisposition, "filename=\"alert.jpg\"")
+                if (parseMode != null) append("parse_mode", parseMode)
+                append(fieldName, bytes, Headers.build {
+                    append(HttpHeaders.ContentType, contentType)
+                    append(HttpHeaders.ContentDisposition, "filename=\"$fileName\"")
                 })
             }
             setBody(MultiPartFormDataContent(formData))
         }
         if (response.status.value !in 200..299) {
-            error("Telegram sendPhoto failed: ${response.status}")
+            error("Telegram $endpoint failed: ${response.status}")
         }
-    }
-
-    suspend fun sendAudio(bytes: ByteArray, caption: String): Result<Unit> = runCatching {
-        val response: HttpResponse = client.post("$baseUrl/sendAudio") {
-            val formData = formData {
-                append("chat_id", configStore.chatId)
-                append("caption", caption)
-                append("audio", bytes, Headers.build {
-                    append(HttpHeaders.ContentType, "audio/mp4")
-                    append(HttpHeaders.ContentDisposition, "filename=\"alert.mp4\"")
-                })
-            }
-            setBody(MultiPartFormDataContent(formData))
-        }
-        if (response.status.value !in 200..299) {
-            error("Telegram sendAudio failed: ${response.status}")
-        }
-    }
-
-    suspend fun sendVoice(bytes: ByteArray, caption: String): Result<Unit> = runCatching {
-        val response: HttpResponse = client.post("$baseUrl/sendVoice") {
-            val formData = formData {
-                append("chat_id", configStore.chatId)
-                append("caption", caption)
-                append("parse_mode", "HTML")
-                append("voice", bytes, Headers.build {
-                    append(HttpHeaders.ContentType, "audio/mp4")
-                    append(HttpHeaders.ContentDisposition, "filename=\"alert.mp4\"")
-                })
-            }
-            setBody(MultiPartFormDataContent(formData))
-        }
-        if (response.status.value !in 200..299) error("Telegram sendVoice failed: ${response.status}")
     }
 
     suspend fun testConnection(): Result<Unit> = runCatching {

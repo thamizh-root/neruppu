@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.AlertDialog
@@ -95,6 +96,8 @@ import org.havenapp.neruppu.core.ui.theme.NeruppuTheme
 import org.havenapp.neruppu.core.ui.theme.TextPrimary
 import org.havenapp.neruppu.core.ui.theme.TextSecondary
 import org.havenapp.neruppu.domain.util.MediaStorageLimit
+import org.havenapp.neruppu.domain.util.VideoCaptureScope
+import org.havenapp.neruppu.domain.util.VideoDuration
 import org.havenapp.neruppu.ui.components.ScreenHeader
 import java.util.Locale
 
@@ -114,11 +117,17 @@ fun SettingsScreen(
     onPushAlertsToggle: (Boolean) -> Unit,
     savePhotos: Boolean,
     onSavePhotosToggle: (Boolean) -> Unit,
+    saveVideos: Boolean = true,
+    onSaveVideosToggle: (Boolean) -> Unit = {},
     autoDeleteEnabled: Boolean = MediaStorageLimit.DEFAULT_AUTO_DELETE,
     onAutoDeleteToggle: (Boolean) -> Unit = {},
     storageLimitMb: Int = MediaStorageLimit.DEFAULT_MB,
     onStorageLimitChange: (Int) -> Unit = {},
     storageUsedBytes: Long = 0L,
+    videoCaptureScope: String = VideoCaptureScope.MOTION_ONLY,
+    onVideoCaptureScopeChange: (String) -> Unit = {},
+    videoDurationSeconds: Int = VideoDuration.DEFAULT_SECONDS,
+    onVideoDurationChange: (Int) -> Unit = {},
     telegramViewModel: TelegramSettingsViewModel = hiltViewModel(),
     matrixViewModel: MatrixSettingsViewModel = hiltViewModel(),
     deletePasswordViewModel: DeletePasswordSettingsViewModel = hiltViewModel()
@@ -274,6 +283,108 @@ fun SettingsScreen(
                         checked = savePhotos,
                         onCheckedChange = onSavePhotosToggle
                     )
+                    SettingRow(
+                        icon = Icons.Default.Videocam,
+                        label = "Save videos",
+                        subLabel = "${VideoDuration.label(videoDurationSeconds)} video clip with sound",
+                        checked = saveVideos,
+                        onCheckedChange = onSaveVideosToggle
+                    )
+                }
+
+                if (saveVideos) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(BackgroundSecondary, RoundedCornerShape(12.dp))
+                            .border(0.5.dp, BorderTertiary, RoundedCornerShape(12.dp))
+                            .padding(12.dp)
+                    ) {
+                        Text(
+                            text = "Save videos for",
+                            color = TextPrimary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "Choose which events record a video clip",
+                            color = TextSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                VideoCaptureScope.MOTION_ONLY to "Motion detection only",
+                                VideoCaptureScope.ALL_SENSOR_EVENTS to "All sensor events"
+                            ).forEach { (value, label) ->
+                                val selected = videoCaptureScope == value
+                                Surface(
+                                    onClick = { onVideoCaptureScopeChange(value) },
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = if (selected) NeruppuOrange else Color.Transparent,
+                                    border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, BorderTertiary),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (selected) Color.White else TextSecondary,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        modifier = Modifier.padding(vertical = 8.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Video clip length",
+                                color = TextPrimary,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "Estimated size: ${VideoDuration.estimatedSizeLabel(videoDurationSeconds)}",
+                                color = TextSecondary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            VideoDuration.PRESETS_SECONDS.forEach { seconds ->
+                                val selected = videoDurationSeconds == seconds
+                                Surface(
+                                    onClick = { onVideoDurationChange(seconds) },
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = if (selected) NeruppuOrange else Color.Transparent,
+                                    border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, BorderTertiary),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = VideoDuration.label(seconds),
+                                        color = if (selected) Color.White else TextPrimary,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        maxLines = 1,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 8.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 SectionTitle("Log deletion")

@@ -33,6 +33,7 @@ data class EventEntity(
     val description: String,
     val mediaUri: String?,
     val audioUri: String? = null,
+    val videoUri: String? = null,
     val uploadStatusValue: Int = 1,
     val uploadTarget: String? = null,
     val uploadedAt: Long? = null,
@@ -56,6 +57,7 @@ fun EventEntity.toDomain(): Event = Event(
     description = description,
     mediaUri = mediaUri,
     audioUri = audioUri,
+    videoUri = videoUri,
     uploadStatus = uploadStatus,
     uploadTarget = uploadTarget,
     uploadedAt = uploadedAt,
@@ -72,6 +74,7 @@ fun Event.toEntity(): EventEntity = EventEntity(
     description = description,
     mediaUri = mediaUri,
     audioUri = audioUri,
+    videoUri = videoUri,
     uploadStatusValue = when (uploadStatus) {
         UploadStatus.PENDING -> 1
         UploadStatus.UPLOADED -> 2

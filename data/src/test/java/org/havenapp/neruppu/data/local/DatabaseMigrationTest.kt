@@ -30,7 +30,8 @@ class DatabaseMigrationTest {
             "ALTER TABLE events ADD COLUMN uploadStatusValue INTEGER NOT NULL DEFAULT 1",
             "ALTER TABLE events ADD COLUMN uploadTarget TEXT",
             "ALTER TABLE events ADD COLUMN uploadedAt INTEGER",
-            "ALTER TABLE events ADD COLUMN failureReason TEXT"
+            "ALTER TABLE events ADD COLUMN failureReason TEXT",
+            "ALTER TABLE events ADD COLUMN videoUri TEXT"
         )
         
         // All statements should be non-empty valid SQL

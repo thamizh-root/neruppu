@@ -19,8 +19,6 @@ package org.havenapp.neruppu.di
 
 import android.content.Context
 import androidx.room.Room
-import androidx.room.migration.Migration
-import androidx.sqlite.db.SupportSQLiteDatabase
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -31,6 +29,7 @@ import org.havenapp.neruppu.data.local.AlertTargetStore
 import org.havenapp.neruppu.data.local.DeletePasswordStore
 import org.havenapp.neruppu.data.local.dao.EventDao
 import org.havenapp.neruppu.data.local.NeruppuDatabase
+import org.havenapp.neruppu.data.local.NeruppuMigrations
 import org.havenapp.neruppu.data.matrix.MatrixAlertTransport
 import org.havenapp.neruppu.data.repository.MediaUploadRepositoryImpl
 import org.havenapp.neruppu.data.repository.SensorRepositoryImpl
@@ -54,30 +53,16 @@ object AppModule {
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): NeruppuDatabase {
-        val MIGRATION_2_3 = object : Migration(2, 3) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE events ADD COLUMN uploadStatusValue INTEGER NOT NULL DEFAULT 1")
-                db.execSQL("ALTER TABLE events ADD COLUMN uploadTarget TEXT")
-                db.execSQL("ALTER TABLE events ADD COLUMN uploadedAt INTEGER")
-                db.execSQL("ALTER TABLE events ADD COLUMN failureReason TEXT")
-                db.execSQL("CREATE INDEX IF NOT EXISTS index_events_upload_status ON events (uploadStatusValue)")
-            }
-        }
-
-        val MIGRATION_3_4 = object : Migration(3, 4) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE events ADD COLUMN photoDeletedReason INTEGER NOT NULL DEFAULT 0")
-                db.execSQL("ALTER TABLE events ADD COLUMN videoDeletedReason INTEGER NOT NULL DEFAULT 0")
-                db.execSQL("ALTER TABLE events ADD COLUMN audioDeletedReason INTEGER NOT NULL DEFAULT 0")
-            }
-        }
-
         return Room.databaseBuilder(
             context,
             NeruppuDatabase::class.java,
             "neruppu_db"
         )
-        .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
+        .addMigrations(
+            NeruppuMigrations.MIGRATION_2_3,
+            NeruppuMigrations.MIGRATION_3_4,
+            NeruppuMigrations.MIGRATION_4_5
+        )
         .build()
     }
 
