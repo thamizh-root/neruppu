@@ -50,7 +50,8 @@ class HandleSensorEventUseCase @Inject constructor(
             sensorType = sensorEvent.sensorType,
             description = sensorEvent.description,
             mediaUri = savedImage?.absolutePath,
-            audioUri = savedAudio?.absolutePath
+            audioUri = savedAudio?.absolutePath,
+            uploadStatus = sensorEvent.uploadStatus
         )
         val eventId = sensorRepository.saveEvent(event)
         println("Neruppu: Event saved in database with ID: $eventId")

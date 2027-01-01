@@ -20,6 +20,7 @@ package org.havenapp.neruppu.domain.model
 import java.time.Instant
 
 enum class UploadStatus {
+    LOCAL_ONLY,
     PENDING,
     UPLOADED,
     FAILED
@@ -32,7 +33,7 @@ data class Event(
     val description: String,
     val mediaUri: String? = null,
     val audioUri: String? = null,
-    val uploadStatus: UploadStatus = UploadStatus.PENDING,
+    val uploadStatus: UploadStatus = UploadStatus.LOCAL_ONLY,
     val uploadTarget: String? = null,
     val uploadedAt: Long? = null,
     val failureReason: String? = null

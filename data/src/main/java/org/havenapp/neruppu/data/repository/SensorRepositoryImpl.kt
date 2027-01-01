@@ -30,6 +30,7 @@ import android.net.Uri
 import android.util.Log
 import org.havenapp.neruppu.data.BuildConfig
 import org.havenapp.neruppu.data.local.dao.EventDao
+import org.havenapp.neruppu.data.local.entity.toDbValue
 import org.havenapp.neruppu.data.local.entity.toDomain
 import org.havenapp.neruppu.data.local.entity.toEntity
 import org.havenapp.neruppu.domain.model.Event
@@ -79,11 +80,7 @@ class SensorRepositoryImpl(
         val entity = eventDao.getEventById(eventId)
         if (entity != null) {
             eventDao.updateEvent(entity.copy(
-                uploadStatusValue = when (status) {
-                    UploadStatus.PENDING -> 1
-                    UploadStatus.UPLOADED -> 2
-                    UploadStatus.FAILED -> 3
-                },
+                uploadStatusValue = status.toDbValue(),
                 uploadTarget = target,
                 uploadedAt = uploadedAt,
                 failureReason = failureReason
@@ -100,6 +97,10 @@ class SensorRepositoryImpl(
 
     override suspend fun getPendingUploadEvents(limit: Int): List<Event> {
         return eventDao.getPendingUploadEvents(limit).map { it.toDomain() }
+    }
+
+    override suspend fun markPendingUploadsAsLocalOnly(): Int {
+        return eventDao.markPendingUploadsAsLocalOnly()
     }
 
     override suspend fun getLastEventTimestamp(): Long? {
