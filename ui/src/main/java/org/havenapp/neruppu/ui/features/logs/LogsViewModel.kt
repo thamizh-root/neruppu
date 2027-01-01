@@ -30,6 +30,7 @@ import org.havenapp.neruppu.domain.repository.SensorRepository
 import org.havenapp.neruppu.domain.usecase.ClearEventsResult
 import org.havenapp.neruppu.domain.usecase.ClearEventsWithPasswordUseCase
 import org.havenapp.neruppu.domain.usecase.HasDeletePasswordUseCase
+import org.havenapp.neruppu.ui.security.AUTH_INVALID_CODE_MESSAGE
 import javax.inject.Inject
 
 @HiltViewModel
@@ -92,7 +93,7 @@ class LogsViewModel @Inject constructor(
                 isDeleting = false,
                 deleteMessage = when (result) {
                     ClearEventsResult.Success -> LogsDeleteMessage.Success
-                    ClearEventsResult.InvalidPassword -> LogsDeleteMessage.Error("Code is incorrect.")
+                    ClearEventsResult.InvalidPassword -> LogsDeleteMessage.Error(AUTH_INVALID_CODE_MESSAGE)
                     is ClearEventsResult.Error -> LogsDeleteMessage.Error(result.message)
                 }
             )
@@ -117,7 +118,7 @@ class LogsViewModel @Inject constructor(
                 deleteMessage = when (result) {
                     ClearEventsResult.Success -> LogsDeleteMessage.Success
                     ClearEventsResult.InvalidPassword -> LogsDeleteMessage.Error(
-                        "Code is incorrect."
+                        AUTH_INVALID_CODE_MESSAGE
                     )
                     is ClearEventsResult.Error -> LogsDeleteMessage.Error(result.message)
                 }

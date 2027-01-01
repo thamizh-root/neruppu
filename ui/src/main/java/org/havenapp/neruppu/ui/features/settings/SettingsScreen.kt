@@ -123,6 +123,7 @@ import org.havenapp.neruppu.core.ui.theme.NeruppuTheme
 import org.havenapp.neruppu.core.ui.theme.TextPrimary
 import org.havenapp.neruppu.core.ui.theme.TextSecondary
 import org.havenapp.neruppu.ui.components.ScreenHeader
+import org.havenapp.neruppu.ui.security.AUTH_INVALID_CODE_MESSAGE
 
 private const val AUTH_SETTINGS_UNLOCK_TIMEOUT_MS = 60_000L
 
@@ -514,6 +515,7 @@ fun SettingsScreen(
         description = "Removing your code will turn off clearing, stopping and past events protection.",
         fields = emptyList(),
         confirmText = "Remove code",
+        destructive = true,
         isVisible = showRemovePasswordDialog,
         onConfirm = {
             deletePasswordViewModel.removePasswordAuthenticated { success ->
@@ -547,7 +549,7 @@ fun SettingsScreen(
                 authCode = ""
                 android.widget.Toast.makeText(
                     context,
-                    "Code is incorrect.",
+                    AUTH_INVALID_CODE_MESSAGE,
                     android.widget.Toast.LENGTH_SHORT
                 ).show()
             }
@@ -946,6 +948,7 @@ fun PasswordManagementDialog(
     fields: List<PasswordField>,
     confirmText: String,
     isVisible: Boolean,
+    destructive: Boolean = false,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -988,11 +991,9 @@ fun PasswordManagementDialog(
                 onClick = onConfirm,
                 enabled = fields.all { it.value.isNotBlank() },
                 shape = RoundedCornerShape(8.dp),
-                colors = if (confirmText.startsWith("Remove")) {
-                    ButtonDefaults.buttonColors(containerColor = NeruppuRed)
-                } else {
-                    ButtonDefaults.buttonColors(containerColor = NeruppuOrange)
-                }
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (destructive) NeruppuRed else NeruppuOrange
+                )
             ) {
                 Text(confirmText, fontWeight = FontWeight.Bold)
             }

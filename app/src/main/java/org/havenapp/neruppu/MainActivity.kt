@@ -62,6 +62,7 @@ import org.havenapp.neruppu.ui.features.permission.PermissionScreen
 import org.havenapp.neruppu.ui.features.settings.SettingsScreen
 import org.havenapp.neruppu.ui.features.settings.PasswordField
 import org.havenapp.neruppu.ui.features.settings.PasswordManagementDialog
+import org.havenapp.neruppu.ui.security.AUTH_INVALID_CODE_MESSAGE
 import org.havenapp.neruppu.ui.security.BiometricAuth
 import javax.inject.Inject
 import dagger.hilt.android.AndroidEntryPoint
@@ -498,7 +499,7 @@ class MainActivity : FragmentActivity() {
                             } else {
                                 android.widget.Toast.makeText(
                                     context,
-                                    "Code is incorrect.",
+                                    AUTH_INVALID_CODE_MESSAGE,
                                     android.widget.Toast.LENGTH_SHORT
                                 ).show()
                             }
@@ -533,7 +534,7 @@ class MainActivity : FragmentActivity() {
                             } else {
                                 android.widget.Toast.makeText(
                                     context,
-                                    "Code is incorrect.",
+                                    AUTH_INVALID_CODE_MESSAGE,
                                     android.widget.Toast.LENGTH_SHORT
                                 ).show()
                             }
