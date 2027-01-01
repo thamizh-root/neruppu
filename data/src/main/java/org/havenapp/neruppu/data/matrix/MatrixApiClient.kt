@@ -185,42 +185,40 @@ class MatrixApiClient @Inject constructor(
         caption: String,
         mimeType: String = "image/jpeg",
         txnId: String = UUID.randomUUID().toString()
-    ): Result<Unit> = runCatching {
-        val resolvedRoomId = resolveRoomId(configStore.roomId).getOrThrow()
-        
-        val sendResult = performSendMedia(resolvedRoomId, "m.image", mxcUri, caption, mimeType, txnId)
-        
-        if (sendResult.isFailure) {
-            if (BuildConfig.DEBUG) Log.w("MatrixApiClient", "Initial media send failed, attempting to join and retry...")
-            joinRoom(resolvedRoomId).onSuccess {
-                return performSendMedia(resolvedRoomId, "m.image", mxcUri, caption, mimeType, txnId)
-            }
-        }
-        sendResult.getOrThrow()
-    }.onFailure {
-        if (BuildConfig.DEBUG) Log.e("MatrixApiClient", "Exception during sendImageEvent", it)
-    }
+    ): Result<Unit> = sendMediaEvent("m.image", mxcUri, caption, mimeType, txnId)
 
-    // Send audio event with mxc:// URI
     suspend fun sendAudioEvent(
         mxcUri: String,
         caption: String,
         mimeType: String = "audio/mp4",
         txnId: String = UUID.randomUUID().toString()
+    ): Result<Unit> = sendMediaEvent("m.audio", mxcUri, caption, mimeType, txnId)
+
+    suspend fun sendVideoEvent(
+        mxcUri: String,
+        caption: String,
+        mimeType: String = "video/mp4",
+        txnId: String = UUID.randomUUID().toString()
+    ): Result<Unit> = sendMediaEvent("m.video", mxcUri, caption, mimeType, txnId)
+
+    private suspend fun sendMediaEvent(
+        msgType: String,
+        mxcUri: String,
+        caption: String,
+        mimeType: String,
+        txnId: String
     ): Result<Unit> = runCatching {
         val resolvedRoomId = resolveRoomId(configStore.roomId).getOrThrow()
-        
-        val sendResult = performSendMedia(resolvedRoomId, "m.audio", mxcUri, caption, mimeType, txnId)
-        
+        val sendResult = performSendMedia(resolvedRoomId, msgType, mxcUri, caption, mimeType, txnId)
         if (sendResult.isFailure) {
-            if (BuildConfig.DEBUG) Log.w("MatrixApiClient", "Initial audio send failed, attempting to join and retry...")
+            if (BuildConfig.DEBUG) Log.w("MatrixApiClient", "Initial $msgType send failed, attempting to join and retry...")
             joinRoom(resolvedRoomId).onSuccess {
-                return performSendMedia(resolvedRoomId, "m.audio", mxcUri, caption, mimeType, txnId)
+                return performSendMedia(resolvedRoomId, msgType, mxcUri, caption, mimeType, txnId)
             }
         }
         sendResult.getOrThrow()
     }.onFailure {
-        if (BuildConfig.DEBUG) Log.e("MatrixApiClient", "Exception during sendAudioEvent", it)
+        if (BuildConfig.DEBUG) Log.e("MatrixApiClient", "Exception during $msgType send", it)
     }
 
     private suspend fun performSendMedia(

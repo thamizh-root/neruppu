@@ -33,7 +33,12 @@ class ClearEventsWithPasswordUseCase @Inject constructor(
             return ClearEventsResult.Error("Unable to read delete password settings.")
         }
         if (!hasPassword) {
-            return ClearEventsResult.MissingPassword
+            return runCatching {
+                sensorRepository.clearEvents(deleteFiles = true)
+                ClearEventsResult.Success
+            }.getOrElse {
+                ClearEventsResult.Error("Failed to clear events.")
+            }
         }
 
         val passwordValid = runCatching {
