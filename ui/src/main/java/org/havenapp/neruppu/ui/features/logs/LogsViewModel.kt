@@ -66,6 +66,7 @@ class LogsViewModel @Inject constructor(
         when (filter) {
             "Photos" -> all.filter { it.kind == EvidenceKind.PHOTO }
             "Videos" -> all.filter { it.kind == EvidenceKind.VIDEO }
+            "Audio" -> all.filter { it.kind == EvidenceKind.AUDIO }
             else -> all
         }
     }

@@ -24,6 +24,7 @@ import io.mockk.mockk
 import io.mockk.unmockkAll
 import kotlinx.coroutines.runBlocking
 import org.havenapp.neruppu.data.local.dao.EventDao
+import org.havenapp.neruppu.domain.util.MediaFileNames
 import org.havenapp.neruppu.data.local.entity.EventEntity
 import org.havenapp.neruppu.domain.model.SensorType
 import org.junit.After
@@ -71,10 +72,11 @@ class MediaStorageRepositoryImplTest {
 
         assertTrue(result.isSuccess)
         val media = result.getOrThrow()
-        assertEquals("neruppu_motion_1234.jpg", File(media.absolutePath).name)
+        val expectedName = MediaFileNames.captureName("photo", 1234L, "jpg")
+        assertEquals(expectedName, File(media.absolutePath).name)
         assertEquals("image/jpeg", media.mimeType)
         assertEquals(2048L, media.sizeBytes)
-        assertEquals(filesDir.canonicalPath + "/captures/neruppu_motion_1234.jpg", File(media.absolutePath).canonicalPath)
+        assertEquals(filesDir.canonicalPath + "/captures/$expectedName", File(media.absolutePath).canonicalPath)
     }
 
     @Test

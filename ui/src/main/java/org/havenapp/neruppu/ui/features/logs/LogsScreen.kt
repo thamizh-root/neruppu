@@ -23,6 +23,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
+import android.media.MediaFormat
+import android.media.MediaExtractor
+import android.media.MediaCodec
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
@@ -122,9 +125,11 @@ import org.havenapp.neruppu.domain.model.EvidenceItem
 import org.havenapp.neruppu.domain.model.EvidenceKind
 import org.havenapp.neruppu.domain.model.SensorType
 import org.havenapp.neruppu.domain.model.UploadStatus
+import org.havenapp.neruppu.domain.util.MediaFileNames
 import org.havenapp.neruppu.ui.R
 import org.havenapp.neruppu.ui.components.ScreenHeader
 import java.io.File
+import java.nio.ByteOrder
 import java.util.Locale
 import java.time.Instant
 import java.time.LocalDate
@@ -181,14 +186,28 @@ fun LogsScreen(
     fun shareMediaList(items: List<Pair<String, EvidenceKind>>) {
         if (items.isEmpty()) return
         try {
+            val sharedDir = File(context.cacheDir, "share").apply { mkdirs() }
             val resolved = items.map { (uri, kind) ->
-                FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", File(uri)) to kind
+                val source = File(uri)
+                val sharedFile = File(sharedDir, MediaFileNames.exportName(source, kind.name.lowercase()))
+                if (source.exists()) {
+                    runCatching { source.copyTo(sharedFile, overwrite = true) }
+                }
+                FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    if (sharedFile.exists()) sharedFile else source
+                ) to kind
             }
             val shareIntent = when {
                 resolved.size == 1 -> {
                     val (contentUri, kind) = resolved.first()
                     Intent(Intent.ACTION_SEND).apply {
-                        type = if (kind == EvidenceKind.PHOTO) "image/jpeg" else "video/mp4"
+                        type = when (kind) {
+                            EvidenceKind.PHOTO -> "image/jpeg"
+                            EvidenceKind.VIDEO -> "video/mp4"
+                            EvidenceKind.AUDIO -> "audio/mp4"
+                        }
                         putExtra(Intent.EXTRA_STREAM, contentUri)
                         clipData = ClipData.newUri(context.contentResolver, "evidence", contentUri)
                     }
@@ -196,10 +215,12 @@ fun LogsScreen(
                 else -> {
                     val allPhotos = resolved.all { it.second == EvidenceKind.PHOTO }
                     val allVideos = resolved.all { it.second == EvidenceKind.VIDEO }
+                    val allAudio = resolved.all { it.second == EvidenceKind.AUDIO }
                     Intent(Intent.ACTION_SEND_MULTIPLE).apply {
                         type = when {
                             allPhotos -> "image/*"
                             allVideos -> "video/*"
+                            allAudio -> "audio/*"
                             else -> "*/*"
                         }
                         putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(resolved.map { it.first }))
@@ -331,7 +352,10 @@ fun LogsScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(bottom = 24.dp)
             ) {
-                items(pagingItems.itemCount) { index ->
+                items(
+                    count = pagingItems.itemCount,
+                    key = { index -> pagingItems[index]?.id ?: Long.MIN_VALUE + index }
+                ) { index ->
                     pagingItems[index]?.let { event ->
                         EventItem(
                             event = event,
@@ -405,6 +429,11 @@ private fun EvidenceItem.selectionKey(): String = "$eventId:${kind.name}:$uri"
 private data class EvidenceDay(
     val date: LocalDate,
     val items: List<IndexedValue<EvidenceItem>>
+)
+
+private data class EvidenceViewerState(
+    val items: List<EvidenceItem>,
+    val initialIndex: Int
 )
 
 private data class ScrollbarMetrics(
@@ -494,12 +523,13 @@ private fun EvidenceSection(
     onShareItems: (List<EvidenceItem>) -> Unit,
     onDeleteItems: (List<EvidenceItem>) -> Unit = {}
 ) {
-    var selectedIndex by remember { mutableStateOf<Int?>(null) }
+    var viewerState by remember { mutableStateOf<EvidenceViewerState?>(null) }
     var selectedKeys by remember { mutableStateOf(setOf<String>()) }
     var pendingDelete by remember { mutableStateOf<List<EvidenceItem>?>(null) }
     val selectedItems = evidence.filter { it.selectionKey() in selectedKeys }
     val photoCount = allEvidence.count { it.kind == EvidenceKind.PHOTO }
     val videoCount = allEvidence.count { it.kind == EvidenceKind.VIDEO }
+    val audioCount = allEvidence.count { it.kind == EvidenceKind.AUDIO }
 
     Column(modifier = Modifier.fillMaxSize()) {
         if (selectedItems.isNotEmpty()) {
@@ -552,16 +582,32 @@ private fun EvidenceSection(
                 }
             }
         } else {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
             ) {
-                EventTag("All (${allEvidence.size})", active = selectedFilter == "All", onClick = { onFilterChange("All") })
-                EventTag("Photos ($photoCount)", active = selectedFilter == "Photos", onClick = { onFilterChange("Photos") })
-                EventTag("Videos ($videoCount)", active = selectedFilter == "Videos", onClick = { onFilterChange("Videos") })
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    EventTag("All", active = selectedFilter == "All", onClick = { onFilterChange("All") })
+                    EventTag("Photos", active = selectedFilter == "Photos", onClick = { onFilterChange("Photos") })
+                    EventTag("Videos", active = selectedFilter == "Videos", onClick = { onFilterChange("Videos") })
+                    EventTag("Audio", active = selectedFilter == "Audio", onClick = { onFilterChange("Audio") })
+                }
+                Text(
+                    text = buildString {
+                        append(if (allEvidence.size == 1) "1 item" else "${allEvidence.size} items")
+                        append(" · $photoCount photo" + if (photoCount == 1) "" else "s")
+                        append(" · $videoCount video" + if (videoCount == 1) "" else "s")
+                        append(" · $audioCount audio")
+                    },
+                    color = TextSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
             }
         }
 
@@ -633,7 +679,10 @@ private fun EvidenceSection(
                                             if (selectionMode) {
                                                 selectedKeys = if (selected) selectedKeys - key else selectedKeys + key
                                             } else {
-                                                selectedIndex = index
+                                                viewerState = EvidenceViewerState(
+                                                    items = evidence,
+                                                    initialIndex = index
+                                                )
                                             }
                                         },
                                         onLongClick = {
@@ -661,12 +710,12 @@ private fun EvidenceSection(
         }
     }
 
-    selectedIndex?.let { index ->
-        if (evidence.isNotEmpty()) {
+    viewerState?.let { state ->
+        if (state.items.isNotEmpty()) {
             EvidenceViewer(
-                items = evidence,
-                initialIndex = index.coerceIn(0, evidence.lastIndex),
-                onDismiss = { selectedIndex = null },
+                items = state.items,
+                initialIndex = state.initialIndex.coerceIn(0, state.items.lastIndex),
+                onDismiss = { viewerState = null },
                 onExportMedia = onExportMedia,
                 onShareMedia = onShareMedia
             )
@@ -733,7 +782,7 @@ private fun EvidenceTile(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
-        } else {
+        } else if (item.kind == EvidenceKind.VIDEO) {
             val thumbnail = rememberVideoThumbnail(item.uri)
             if (thumbnail != null) {
                 Image(
@@ -755,6 +804,38 @@ private fun EvidenceTile(
                     contentDescription = "Play video",
                     tint = Color.White,
                     modifier = Modifier.size(28.dp)
+                )
+            }
+        } else {
+            val waveform = rememberAudioWaveform(item.uri)
+            if (waveform.isNotEmpty()) {
+                AudioWaveformBars(
+                    waveform = waveform,
+                    color = NeruppuBlue,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 10.dp, vertical = 26.dp)
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Default.Mic,
+                    contentDescription = "Audio recording",
+                    tint = NeruppuBlue,
+                    modifier = Modifier.size(36.dp).align(Alignment.Center)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .align(Alignment.Center)
+                    .background(Color(0x66000000), RoundedCornerShape(13.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.PlayArrow,
+                    contentDescription = "Play audio",
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
@@ -788,9 +869,9 @@ private fun EvidenceTile(
                 .background(Color(0x99000000), RoundedCornerShape(4.dp))
                 .padding(horizontal = 4.dp, vertical = 1.dp)
         )
-        if (item.kind == EvidenceKind.VIDEO) {
+        if (item.kind == EvidenceKind.VIDEO || item.kind == EvidenceKind.AUDIO) {
             Text(
-                text = "Video",
+                text = if (item.kind == EvidenceKind.VIDEO) "Video" else "Audio",
                 color = Color.White,
                 fontSize = 10.sp,
                 modifier = Modifier
@@ -800,6 +881,123 @@ private fun EvidenceTile(
                     .padding(horizontal = 4.dp, vertical = 1.dp)
             )
         }
+    }
+}
+
+@Composable
+private fun rememberAudioWaveform(path: String, bars: Int = 28): List<Float> {
+    var waveform by remember(path) { mutableStateOf(emptyList<Float>()) }
+    LaunchedEffect(path) {
+        waveform = withContext(Dispatchers.IO) { extractAudioWaveform(path, bars) }
+    }
+    return waveform
+}
+
+@Composable
+private fun AudioWaveformBars(
+    waveform: List<Float>,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        if (waveform.isEmpty()) return@Canvas
+        val normalizedMax = waveform.maxOrNull()?.takeIf { it > 0f } ?: 1f
+        val slot = size.width / waveform.size
+        val barWidth = slot * 0.55f
+        waveform.forEachIndexed { index, sample ->
+            val amplitude = (sample / normalizedMax).coerceIn(0.12f, 1f)
+            val barHeight = size.height * amplitude
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(index * slot + (slot - barWidth) / 2f, (size.height - barHeight) / 2f),
+                size = Size(barWidth, barHeight),
+                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+            )
+        }
+    }
+}
+
+private fun extractAudioWaveform(path: String, bars: Int): List<Float> {
+    val extractor = MediaExtractor()
+    var decoder: MediaCodec? = null
+    return try {
+        extractor.setDataSource(path)
+        var trackIndex = -1
+        var format: MediaFormat? = null
+        for (i in 0 until extractor.trackCount) {
+            val candidate = extractor.getTrackFormat(i)
+            val mime = candidate.getString(MediaFormat.KEY_MIME) ?: continue
+            if (mime.startsWith("audio/")) {
+                trackIndex = i
+                format = candidate
+                break
+            }
+        }
+        if (trackIndex < 0 || format == null) return emptyList()
+        extractor.selectTrack(trackIndex)
+        val mime = format.getString(MediaFormat.KEY_MIME) ?: return emptyList()
+        val codec = MediaCodec.createDecoderByType(mime)
+        decoder = codec
+        codec.configure(format, null, null, 0)
+        codec.start()
+        val amplitudes = mutableListOf<Float>()
+        val info = MediaCodec.BufferInfo()
+        var inputDone = false
+        var outputDone = false
+        var iterations = 0
+        while (!outputDone && iterations++ < 2000) {
+            if (!inputDone) {
+                val inIndex = codec.dequeueInputBuffer(10_000)
+                if (inIndex >= 0) {
+                    val inputBuffer = codec.getInputBuffer(inIndex)
+                    if (inputBuffer != null) {
+                        val sampleSize = extractor.readSampleData(inputBuffer, 0)
+                        if (sampleSize < 0) {
+                            codec.queueInputBuffer(inIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            inputDone = true
+                        } else {
+                            codec.queueInputBuffer(inIndex, 0, sampleSize, extractor.sampleTime, 0)
+                            extractor.advance()
+                        }
+                    }
+                }
+            }
+            val outIndex = codec.dequeueOutputBuffer(info, 10_000)
+            if (outIndex >= 0) {
+                val outputBuffer = codec.getOutputBuffer(outIndex)
+                if (outputBuffer != null && info.size > 0) {
+                    val shorts = outputBuffer.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                    var sum = 0.0
+                    val count = shorts.remaining()
+                    while (shorts.hasRemaining()) {
+                        val sample = shorts.get().toDouble()
+                        sum += sample * sample
+                    }
+                    if (count > 0) {
+                        amplitudes.add((kotlin.math.sqrt(sum / count) / 32768.0).toFloat().coerceIn(0f, 1f))
+                    }
+                }
+                codec.releaseOutputBuffer(outIndex, false)
+                if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
+            } else if (outIndex == MediaCodec.INFO_TRY_AGAIN_LATER && inputDone) {
+                break
+            }
+        }
+        if (amplitudes.isEmpty()) {
+            emptyList()
+        } else {
+            (0 until bars).map { index ->
+                val start = (index * amplitudes.size / bars).coerceAtMost(amplitudes.lastIndex)
+                val end = (((index + 1) * amplitudes.size) / bars).coerceIn(start + 1, amplitudes.size)
+                amplitudes.subList(start, end).maxOrNull() ?: 0f
+            }
+        }
+    } catch (_: Exception) {
+        emptyList()
+    } finally {
+        runCatching { decoder?.stop() }
+        runCatching { decoder?.release() }
+        runCatching { extractor.release() }
     }
 }
 
@@ -907,6 +1105,33 @@ private fun EvidenceViewer(
                                 isActive = page == pagerState.currentPage,
                                 modifier = Modifier.fillMaxSize()
                             )
+                            EvidenceKind.AUDIO -> Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Mic,
+                                    contentDescription = null,
+                                    tint = NeruppuBlue,
+                                    modifier = Modifier.size(72.dp)
+                                )
+                                Spacer(modifier = Modifier.height(20.dp))
+                                val waveform = rememberAudioWaveform(item.uri)
+                                if (waveform.isNotEmpty()) {
+                                    AudioWaveformBars(
+                                        waveform = waveform,
+                                        color = NeruppuBlue,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(84.dp)
+                                    )
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                }
+                                AudioPlayer(uriString = item.uri)
+                            }
                         }
                     }
                 }
@@ -924,7 +1149,11 @@ private fun EvidenceViewer(
                     Text(
                         text = dateFormatter.format(java.util.Date.from(currentItem.timestamp)) +
                             " · " + timeFormatter.format(java.util.Date.from(currentItem.timestamp)) +
-                            if (currentItem.kind == EvidenceKind.VIDEO) " · Video" else " · Photo",
+                            when (currentItem.kind) {
+                                EvidenceKind.VIDEO -> " · Video"
+                                EvidenceKind.AUDIO -> " · Audio"
+                                else -> " · Photo"
+                            },
                         color = Color(0xFFAAAAAA),
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -1111,8 +1340,8 @@ fun EventItem(
     onExportMedia: (String, EvidenceKind) -> Unit = { _, _ -> },
     onShareMedia: (String, EvidenceKind) -> Unit = { _, _ -> }
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    var showVideoViewer by remember { mutableStateOf(false) }
+    var expanded by remember(event.id) { mutableStateOf(false) }
+    var showVideoViewer by remember(event.id) { mutableStateOf(false) }
     val context = LocalContext.current
     val timeFormatter = remember(context) { android.text.format.DateFormat.getTimeFormat(context) }
     val mediaExists = event.mediaUri?.let { File(Uri.parse(it).path ?: "").exists() } ?: false
@@ -1405,13 +1634,13 @@ fun EventItem(
 @Composable
 fun AudioPlayer(uriString: String) {
     val context = LocalContext.current
-    var isPlaying by remember { mutableStateOf(false) }
-    var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
-    var duration by remember { mutableIntStateOf(0) }
-    var currentPosition by remember { mutableIntStateOf(0) }
-    var isReleased by remember { mutableStateOf(false) }
+    var isPlaying by remember(uriString) { mutableStateOf(false) }
+    var mediaPlayer by remember(uriString) { mutableStateOf<MediaPlayer?>(null) }
+    var duration by remember(uriString) { mutableIntStateOf(0) }
+    var currentPosition by remember(uriString) { mutableIntStateOf(0) }
+    var isReleased by remember(uriString) { mutableStateOf(false) }
 
-    LaunchedEffect(isPlaying) {
+    LaunchedEffect(isPlaying, uriString) {
         while (isPlaying) {
             val mp = mediaPlayer
             if (mp != null && mp.isPlaying) {
@@ -1424,8 +1653,10 @@ fun AudioPlayer(uriString: String) {
     }
 
     DisposableEffect(uriString) {
+        isReleased = false
         onDispose {
             isReleased = true
+            isPlaying = false
             try {
                 mediaPlayer?.release()
             } catch (_: Exception) {

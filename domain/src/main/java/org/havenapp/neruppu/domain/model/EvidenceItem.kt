@@ -21,7 +21,8 @@ import java.time.Instant
 
 enum class EvidenceKind {
     PHOTO,
-    VIDEO
+    VIDEO,
+    AUDIO
 }
 
 data class EvidenceItem(

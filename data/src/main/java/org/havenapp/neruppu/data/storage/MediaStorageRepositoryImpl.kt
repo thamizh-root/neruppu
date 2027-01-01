@@ -28,6 +28,7 @@ import org.havenapp.neruppu.data.BuildConfig
 import org.havenapp.neruppu.data.local.dao.EventDao
 import org.havenapp.neruppu.data.local.entity.EventEntity
 import org.havenapp.neruppu.domain.model.MediaFile
+import org.havenapp.neruppu.domain.util.MediaFileNames
 import org.havenapp.neruppu.domain.repository.MediaStorageRepository
 import org.havenapp.neruppu.domain.util.MediaStorageLimit
 import java.io.File
@@ -48,7 +49,7 @@ class MediaStorageRepositoryImpl @Inject constructor(
         timestamp: Long
     ): Result<MediaFile> = runCatching {
         withContext(Dispatchers.IO) {
-            val fileName = "neruppu_motion_${timestamp}.jpg"
+            val fileName = MediaFileNames.captureName("photo", timestamp, "jpg")
             val capturesDir = capturesDir().apply { mkdirs() }
             val file = File(capturesDir, fileName)
             file.writeBytes(jpegBytes)
@@ -67,7 +68,7 @@ class MediaStorageRepositoryImpl @Inject constructor(
         timestamp: Long
     ): Result<MediaFile> = runCatching {
         withContext(Dispatchers.IO) {
-            val fileName = "neruppu_sound_${timestamp}.mp4"
+            val fileName = MediaFileNames.captureName("audio", timestamp, "mp4")
             val capturesDir = capturesDir().apply { mkdirs() }
             val file = File(capturesDir, fileName)
             audioFile.copyTo(file, overwrite = true)

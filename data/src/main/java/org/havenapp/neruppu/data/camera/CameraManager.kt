@@ -17,6 +17,8 @@
 
 package org.havenapp.neruppu.data.camera
 
+import org.havenapp.neruppu.domain.util.MediaFileNames
+
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -136,7 +138,7 @@ class CameraManager(private val context: Context) {
         }
 
         val outputDir = File(context.filesDir, "captures").apply { mkdirs() }
-        val file = File(outputDir, "neruppu_video_${System.currentTimeMillis()}.mp4")
+        val file = File(outputDir, MediaFileNames.captureName("video", System.currentTimeMillis(), "mp4"))
         val outputOptions = FileOutputOptions.Builder(file)
             .setDurationLimitMillis(durationMs)
             .build()
