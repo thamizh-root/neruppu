@@ -24,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.havenapp.neruppu.data.worker.MediaUploadWorker
 import org.havenapp.neruppu.domain.di.MatrixTransport
+import org.havenapp.neruppu.domain.di.SmsTransport
 import org.havenapp.neruppu.domain.di.TelegramTransport
 import org.havenapp.neruppu.domain.model.AlertPayload
 import org.havenapp.neruppu.domain.model.AlertTarget
@@ -44,7 +45,8 @@ class MediaUploadRepositoryImpl @Inject constructor(
     private val sensorRepository: SensorRepository,
     private val alertTargetRepository: AlertTargetRepository,
     @TelegramTransport private val telegramTransport: AlertTransport,
-    @MatrixTransport private val matrixTransport: AlertTransport
+    @MatrixTransport private val matrixTransport: AlertTransport,
+    @SmsTransport private val smsTransport: AlertTransport
 ) : MediaUploadRepository {
 
     override suspend fun enqueueUpload(eventId: Long) {
@@ -71,10 +73,40 @@ class MediaUploadRepositoryImpl @Inject constructor(
             val transport = when (target) {
                 AlertTarget.TELEGRAM -> telegramTransport
                 AlertTarget.MATRIX -> matrixTransport
+                AlertTarget.SMS -> smsTransport
                 AlertTarget.NONE -> null
             }
 
             if (transport == null) {
+                return@forEach
+            }
+
+            if (target == AlertTarget.SMS) {
+                val payload = AlertPayload.TextAlert(
+                    sensorType = event.sensorType,
+                    message = event.description,
+                    timestamp = event.timestamp.toEpochMilli()
+                )
+                val result = smsTransport.send(payload)
+                if (result.isFailure) {
+                    hasFailure = true
+                    val error = result.exceptionOrNull()?.message ?: "Unknown error"
+                    sensorRepository.updateEventUploadStatus(
+                        eventId = event.id,
+                        status = UploadStatus.FAILED,
+                        target = target.name,
+                        uploadedAt = null,
+                        failureReason = "SMS alert failed: $error"
+                    )
+                } else {
+                    sensorRepository.updateEventUploadStatus(
+                        eventId = event.id,
+                        status = UploadStatus.UPLOADED,
+                        target = target.name,
+                        uploadedAt = System.currentTimeMillis(),
+                        failureReason = null
+                    )
+                }
                 return@forEach
             }
 
