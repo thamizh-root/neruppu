@@ -52,7 +52,7 @@ fun ScreenHeader(
         modifier = Modifier
             .fillMaxWidth()
             .height(64.dp)
-            .background(BackgroundSecondary)
+            .background(Neruppu.colors.surface)
             .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
@@ -60,7 +60,7 @@ fun ScreenHeader(
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
-            color = TextPrimary,
+            color = Neruppu.colors.textPrimary,
             fontWeight = FontWeight.SemiBold
         )
         Row(
@@ -82,20 +82,20 @@ fun SensorCard(
 ) {
     Column(
         modifier = modifier
-            .background(BackgroundSecondary.copy(alpha = 0.9f), RoundedCornerShape(12.dp))
-            .border(0.5.dp, BorderTertiary, RoundedCornerShape(12.dp))
+            .background(Neruppu.colors.surface.copy(alpha = 0.9f), RoundedCornerShape(12.dp))
+            .border(0.5.dp, Neruppu.colors.border, RoundedCornerShape(12.dp))
             .padding(12.dp)
     ) {
         Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
         Spacer(modifier = Modifier.height(8.dp))
-        Text(name, color = TextSecondary, style = MaterialTheme.typography.labelMedium)
-        Text(value, color = TextPrimary, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+        Text(name, color = Neruppu.colors.textSecondary, style = MaterialTheme.typography.labelMedium)
+        Text(value, color = Neruppu.colors.textPrimary, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
         Spacer(modifier = Modifier.height(8.dp))
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(3.dp)
-                .background(BorderTertiary, CircleShape)
+                .background(Neruppu.colors.border, CircleShape)
         ) {
             Box(
                 modifier = Modifier
@@ -121,10 +121,10 @@ fun BigButton(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = backgroundColor ?: (if (secondary) Color.Transparent else NeruppuOrange),
-            contentColor = if (secondary) TextSecondary else Color.White
+            containerColor = backgroundColor ?: (if (secondary) Color.Transparent else Neruppu.colors.orange),
+            contentColor = if (secondary) Neruppu.colors.textSecondary else Neruppu.colors.onOrange
         ),
-        border = if (secondary) BorderStroke(0.5.dp, BorderTertiary) else null,
+        border = if (secondary) BorderStroke(0.5.dp, Neruppu.colors.border) else null,
         contentPadding = PaddingValues(16.dp)
     ) {
         if (iconPainter != null) {
