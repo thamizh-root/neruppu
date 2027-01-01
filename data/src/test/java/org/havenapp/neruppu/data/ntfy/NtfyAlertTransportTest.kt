@@ -137,6 +137,7 @@ class NtfyAlertTransportTest {
                     it.contains("Sound detected.") &&
                         it.contains("Active sensors: Camera motion, Microphone") &&
                         it.contains("Media upload: Enabled") &&
+                        !it.contains("\n") &&
                         !it.contains("1234")
                 },
                 title = match { it.contains("Microphone") },

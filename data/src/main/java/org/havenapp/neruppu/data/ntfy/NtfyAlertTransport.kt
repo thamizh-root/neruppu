@@ -75,7 +75,7 @@ class NtfyAlertTransport @Inject constructor(
                         bytes = uploadBytes,
                         mimeType = payload.mediaFile.mimeType,
                         fileName = attachmentFileName(payload.mediaFile.mimeType, payload.timestamp),
-                        message = formatted.body,
+                        message = singleLineMessage(formatted.body),
                         title = formatted.title,
                         priority = formatted.priority
                     )
@@ -117,6 +117,14 @@ class NtfyAlertTransport @Inject constructor(
             priority = formatted.priority
         ).getOrThrow()
     }
+
+    private fun singleLineMessage(body: String): String =
+        body.lines()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && it != "---" }
+            .joinToString(" · ")
+            .replace("Recordings: · - ", "Recordings: ")
+            .replace(" · - ", "; ")
 
     private fun attachmentFileName(mimeType: String, timestampMs: Long): String {
         val time = FILE_TIME_FORMATTER.format(

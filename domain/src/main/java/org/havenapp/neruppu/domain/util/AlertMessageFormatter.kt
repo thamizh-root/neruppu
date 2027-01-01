@@ -22,6 +22,7 @@ object AlertMessageFormatter {
     private val TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
         .withZone(ZoneId.systemDefault())
     private val INTENSITY_REGEX = Regex("""(\d+)% of threshold""")
+    private val BATTERY_PERCENT_REGEX = Regex("""Battery low:\s*(\d+)%""")
 
     fun format(payload: AlertPayload): String = formatCompact(payload)
 
@@ -61,11 +62,6 @@ object AlertMessageFormatter {
         )
     }
 
-    fun formatText(payload: AlertPayload, settings: AlertContentSettings? = null): String {
-        val content = formatAlert(payload, settings)
-        return "${content.title}\n${content.body}"
-    }
-
     fun sensorDisplayName(type: SensorType): String = when (type.name) {
         "CAMERA_MOTION" -> "Camera motion"
         "MICROPHONE" -> "Microphone"
@@ -93,7 +89,9 @@ object AlertMessageFormatter {
         "ACCELEROMETER" -> "Movement detected"
         "BAROMETER" -> "Pressure change detected"
         "HEARTBEAT" -> "Guard is still running"
-        "BATTERY" -> "Battery level is low"
+        "BATTERY" -> BATTERY_PERCENT_REGEX.find(payload.message)?.groupValues?.getOrNull(1)
+            ?.let { "Battery level is low ($it%)" }
+            ?: "Battery level is low"
         "WIFI" -> "Wi-Fi connection lost"
         "MONITORING_START" -> "Guarding is now active"
         "MONITORING_STOP" -> "Guarding is now off"
